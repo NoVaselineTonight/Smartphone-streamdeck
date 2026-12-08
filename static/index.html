@@ -94,6 +94,8 @@
 
   /* ---------- page 2: bridge ---------- */
   #head2 { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; padding: 0 6px; }
+  #p2 .meters.four { grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 13px 14px; }
+  #p2 .meters.four .meter b { letter-spacing: .05em; font-size: 10px; } #p2 .meters.four .meter span { font-size: 12px; }
   #head2 .ctx { flex: 0 1 auto; min-width: 0; text-align: right; font-size: 12px; } #smallClock { flex: 0 0 auto; white-space: nowrap; }
   #smallClock small { font-size: 17px; font-weight: 500; color: var(--dim); letter-spacing: 0; margin-left: 5px; }
   #smallClock { font-size: 44px; font-weight: 600; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -344,6 +346,7 @@
         <div class="meter" data-m="cpu"><b>CPU</b><div class="track"><i></i></div><span>–</span></div>
         <div class="meter" data-m="gpu"><b>GPU</b><div class="track"><i></i></div><span>–</span></div>
         <div class="meter" data-m="ram"><b>RAM</b><div class="track"><i></i></div><span>–</span></div>
+        <div class="meter" data-m="mouse" hidden><b>MOUSE</b><div class="track"><i></i></div><span>–</span></div>
       </div>
       <div class="miniLimits glass float" style="--bt:8s;--bd:-4s">
         <div class="ring" data-limit="five_hour"><div class="dial"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46" pathLength="100"/><circle class="fg" cx="50" cy="50" r="46" pathLength="100"/></svg><div class="pct">–</div></div><div class="name">5 hours</div><div class="reset">no data</div></div>
@@ -921,6 +924,13 @@ async function poll() {
     showDiscord(s.dc);
     showAgents(s.agents || []);
     showLatest(s);
+    const mm = document.querySelector('[data-m="mouse"]');        // mouse battery sits with the PC meters
+    mm.hidden = !s.mouse; mm.parentElement.classList.toggle("four", !!s.mouse);
+    if (s.mouse) {
+      const bar = mm.querySelector("i"), low = s.mouse.pct <= 15 ? "var(--hot)" : s.mouse.pct <= 30 ? "var(--warn)" : "var(--ok)";
+      mm.querySelector("span").textContent = s.mouse.pct + "%"; mm.querySelector("b").textContent = s.mouse.charging ? "CHARGING" : "MOUSE";
+      bar.style.width = s.mouse.pct + "%"; bar.style.background = bar.style.color = s.mouse.charging ? "var(--ok)" : low;
+    }
     holdScreen(true);
   } catch (e) {
     if (Date.now() - lastOk > 15000) {   // PC is off or asleep: let the phone sleep too

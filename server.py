@@ -1071,6 +1071,40 @@ def greet_phone(adb_path, serial, port, open_page):
     log(f"phone {serial}: tunnel up, screen woken{', page opened' if open_page else ''}")
 
 
+_mouse = None  # {"name": str, "pct": int, "charging": bool, "hours": int} from Logitech G HUB
+
+
+def mouse_loop():
+    """Ask G HUB's local service for the wireless mouse's battery once a minute."""
+    global _mouse
+    import websocket
+    while True:
+        found = None
+        try:
+            ws = websocket.create_connection("ws://127.0.0.1:9010", subprotocols=["json"], origin="file://", timeout=5)
+            try:
+                def call(path):
+                    ws.send(json.dumps({"msgId": path, "verb": "GET", "path": path}))
+                    for _ in range(30):
+                        answer = json.loads(ws.recv())
+                        if answer.get("msgId") == path:
+                            return answer.get("payload") or {}
+                    return {}
+                for dev in call("/devices/list").get("deviceInfos", []):
+                    if dev.get("deviceType") == "MOUSE" and (dev.get("capabilities") or {}).get("hasBatteryStatus"):
+                        b = call(f"/battery/{dev['id']}/state")
+                        if b.get("percentage") is not None:
+                            found = {"name": dev.get("displayName") or "Mouse", "pct": round(b["percentage"]),
+                                     "charging": bool(b.get("charging")), "hours": round(b.get("mileage") or 0)}
+                            break
+            finally:
+                ws.close()
+        except Exception:
+            pass  # G HUB is not running, or the mouse is off
+        _mouse = found
+        time.sleep(60)
+
+
 _last_nudge = 0.0
 
 
@@ -1262,6 +1296,7 @@ class Handler(BaseHTTPRequestHandler):
                 "ram": ram_percent(),
                 "gpu": _gpu,
                 "fps": _fps,
+                "mouse": _mouse,
                 "context": pc_context(cfg),
                 "discord": _discord,
                 "games": games_list(cfg),
@@ -1382,6 +1417,7 @@ def main():
     threading.Thread(target=phone_loop, args=(port,), daemon=True).start()
     threading.Thread(target=gpu_loop, daemon=True).start()
     threading.Thread(target=history_loop, daemon=True).start()
+    threading.Thread(target=mouse_loop, daemon=True).start()
     threading.Thread(target=fps_loop, daemon=True).start()
     threading.Thread(target=usage_loop, daemon=True).start()
     threading.Thread(target=calendar_loop, daemon=True).start()
