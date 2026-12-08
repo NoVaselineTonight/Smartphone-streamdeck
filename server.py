@@ -105,23 +105,33 @@ class INPUT(ctypes.Structure):
     _fields_ = [("type", wintypes.DWORD), ("u", _U)]
 
 
+_type_lock = threading.Lock()
+
+
 def type_text(text):
-    """Type text into whatever window has focus on the PC, as if from the keyboard."""
-    events = []
-    for line_no, line in enumerate(text.replace("\r\n", "\n").split("\n")):
-        if line_no:
-            events += [(0x0D, 0, 0), (0x0D, 0, 2)]  # Enter
-        units = line.encode("utf-16-le")
-        for i in range(0, len(units), 2):
-            code = int.from_bytes(units[i:i + 2], "little")
-            events += [(0, code, 4), (0, code, 4 | 2)]  # KEYEVENTF_UNICODE down, up
-    if not events:
-        return
-    arr = (INPUT * len(events))()
-    for item, (vk, scan, flags) in zip(arr, events):
-        item.type = 1  # INPUT_KEYBOARD
-        item.ki = KEYBDINPUT(vk, scan, flags, 0, 0)
-    user32.SendInput(len(arr), arr, ctypes.sizeof(INPUT))
+    """Type text into whatever window has focus on the PC, as if from the keyboard.
+
+    One character at a time with a short pause: apps built on Chromium (Discord, browsers)
+    lose key releases when a whole string arrives in one burst, and then repeat letters.
+    """
+    def send(*events):
+        arr = (INPUT * len(events))()
+        for item, (vk, scan, flags) in zip(arr, events):
+            item.type = 1  # INPUT_KEYBOARD
+            item.ki = KEYBDINPUT(vk, scan, flags, 0, 0)
+        user32.SendInput(len(arr), arr, ctypes.sizeof(INPUT))
+
+    with _type_lock:  # two taps in a row type one after the other, never interleaved
+        for line_no, line in enumerate(text.replace(chr(13) + chr(10), chr(10)).split(chr(10))):
+            if line_no:
+                send((0x0D, 0, 0)); time.sleep(0.004); send((0x0D, 0, 2)); time.sleep(0.012)
+            units = line.encode("utf-16-le")
+            for i in range(0, len(units), 2):
+                code = int.from_bytes(units[i:i + 2], "little")
+                send((0, code, 4))        # KEYEVENTF_UNICODE, key down
+                time.sleep(0.004)
+                send((0, code, 4 | 2))    # key up
+                time.sleep(0.012)
 
 
 def run_action(action):
