@@ -419,18 +419,6 @@ APP_KINDS = {"claude": "claude", "discord": "discord", "code": "code", "windowst
 _game_since = {}  # appid -> when we first saw it running
 
 
-def foreground_app():
-    """Name of the program whose window is in front, lower case, without .exe."""
-    if psutil is None:
-        return ""
-    pid = wintypes.DWORD()
-    user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), ctypes.byref(pid))
-    try:
-        return psutil.Process(pid.value).name().lower().removesuffix(".exe")
-    except Exception:
-        return ""
-
-
 def steam_reg(name, default=None):
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
@@ -490,13 +478,12 @@ def cover_file(appid):
 
 
 def pc_context(cfg):
-    """A short description of what is happening on the PC, used to reshape the phone screen."""
-    app = foreground_app()
+    """Whether a Steam game is running; the phone shows its card while it is."""
     appid = steam_reg("RunningAppID", 0) or 0
     for known in list(_game_since):
         if known != appid:
             del _game_since[known]
-    ctx = {"app": app, "kind": APP_KINDS.get(app, "desktop")}
+    ctx = {"kind": "desktop"}
     if appid:
         _game_since.setdefault(appid, time.time())
         name = next((g.get("name") for g in cfg.get("games", []) if g["appid"] == appid), None)

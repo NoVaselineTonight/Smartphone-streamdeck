@@ -62,6 +62,7 @@
 
   /* context line: what the PC is doing */
   .ctx { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text); letter-spacing: .02em; }
+  .ctx:empty { display: none; }
   .ctx::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
                  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent), 0 0 14px var(--accent);
                  animation: pulse 2.4s ease-in-out infinite; }
@@ -538,14 +539,13 @@ function showContext(ctx, discord, inCall) {
   if (key !== adaptiveKey && adaptiveKey !== null) smooth(() => drawContext(ctx, discord, inCall)); else drawContext(ctx, discord, inCall);
 }
 function drawContext(ctx, discord, inCall) {
-  const kind = discord && ctx.kind !== "game" ? "discord" : ctx.kind;
+  const kind = ctx.game ? "game" : discord || inCall ? "discord" : "desktop";
   const [a, b] = THEMES[kind] || THEMES.desktop;
   document.documentElement.style.setProperty("--accent", a);
   document.documentElement.style.setProperty("--accent2", b);
-  let line = CTX_TEXT[ctx.kind] || "On the desktop";
-  if (ctx.kind === "desktop" && ctx.app && ctx.app !== "explorer") line = "Using " + ctx.app.charAt(0).toUpperCase() + ctx.app.slice(1);
+  let line = "";
   if (ctx.game) line = "In game · " + ctx.game.name + " · " + span(Math.max(0, Math.round((Date.now() / 1000 - ctx.game.since) / 60)));
-  else if (discord || inCall) line = "On a call · " + line.replace(/^Working with /, "").replace(/^On the desktop$/, "desktop");
+  else if (discord || inCall) line = "On a call";
   document.querySelectorAll("[data-ctx]").forEach(n => { n.textContent = line; });
 
   // cards that only exist while something is happening
