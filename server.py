@@ -1000,6 +1000,10 @@ def normalise_usage(raw):
     for key, win in raw.items():
         if isinstance(win, dict) and win.get("utilization") is not None:
             limits[key] = {"used_percentage": win["utilization"], "resets_at": win.get("resets_at")}
+    for item in raw.get("limits") or []:  # per-model weekly windows (Fable) only appear in this list
+        model = ((item.get("scope") or {}).get("model") or {}).get("display_name")
+        if item.get("kind") == "weekly_scoped" and model and item.get("percent") is not None:
+            limits["seven_day_" + model.lower()] = {"used_percentage": item["percent"], "resets_at": item.get("resets_at")}
     return limits
 
 
