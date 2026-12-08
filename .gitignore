@@ -1,0 +1,8 @@
+config.json
+discord_token.json
+snippets.json
+usage.json
+calendar.json
+deck.log
+*.tmp
+__pycache__/

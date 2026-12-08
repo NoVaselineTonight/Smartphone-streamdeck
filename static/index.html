@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Deck</title>
+<style>
+  /* the accent colour follows what the PC is doing, and fades when it changes */
+  @property --accent { syntax: '<color>'; inherits: true; initial-value: #7c8cff; }
+  @property --accent2 { syntax: '<color>'; inherits: true; initial-value: #b46cff; }
+  :root {
+    --text: #ffffff; --dim: rgba(235,235,245,.6); --faint: rgba(235,235,245,.3);
+    --blue: #0a84ff; --green: #30d158; --indigo: #5e5ce6; --orange: #ff9f0a; --pink: #ff375f; --red: #ff453a; --teal: #40c8e0; --purple: #bf5af2;
+    --glass: rgba(17,17,21,.82); --edge: rgba(255,255,255,.05);
+    --ok: #30d158; --warn: #ff9f0a; --hot: #ff453a;
+    transition: --accent 1.2s, --accent2 1.2s;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; background: #000; }
+  body { color: var(--text); overflow: hidden; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, sans-serif; font-size: 15px; line-height: 1.35;
+         user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  svg.i { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.6;
+          stroke-linecap: round; stroke-linejoin: round; display: block; }
+
+  /* ---------- space ---------- */
+  #space { position: fixed; inset: 0; overflow: hidden; z-index: 0; }
+  .nebula { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .09; will-change: transform; }
+  .nebula.a { width: 90vmin; height: 90vmin; left: -30vmin; top: -20vmin; background: var(--accent);
+              animation: driftA 46s ease-in-out infinite alternate; }
+  .nebula.b { width: 80vmin; height: 80vmin; right: -32vmin; bottom: 4vh; background: var(--accent2);
+              animation: driftB 58s ease-in-out infinite alternate; opacity: .06; }
+  .nebula.c { width: 50vmin; height: 50vmin; left: 30vw; top: 46vh; background: var(--accent); opacity: .03;
+              animation: driftA 70s ease-in-out infinite alternate-reverse; }
+  @keyframes driftA { to { transform: translate(14vmin, 10vmin) scale(1.15); } }
+  @keyframes driftB { to { transform: translate(-12vmin, -14vmin) scale(1.2); } }
+  .stars { position: absolute; left: 0; top: 0; width: 1px; height: 1px; border-radius: 50%; background: transparent;
+           will-change: transform; transform: translate3d(var(--px, 0px), 0, 0); }
+  .stars > i { position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); border-radius: 50%;
+               animation: fall var(--t) linear infinite; }
+  @keyframes fall { from { transform: translateY(0); } to { transform: translateY(-100vh); } }
+  #vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 40%, transparent 10%, rgba(0,0,0,.85) 100%); }
+
+  /* ---------- pages ---------- */
+  #pages { position: fixed; inset: 0; z-index: 1; overflow: hidden; touch-action: none; }
+  #world { position: absolute; inset: 0; will-change: transform; }
+  .page { position: absolute; left: calc(var(--x, 0) * 100vw); top: calc(var(--y, 0) * 100dvh); width: 100vw; height: 100dvh;
+          padding: 26px 18px 26px; display: flex; flex-direction: column; gap: 16px; overflow: hidden; }
+  .scroll, #agenda, #sheetBody { touch-action: pan-y; overscroll-behavior: contain; }
+  #sheetBody, #agenda { scrollbar-width: none; } #sheetBody::-webkit-scrollbar, #agenda::-webkit-scrollbar { display: none; }
+  #dots { display: none; position: fixed; left: 0; right: 0; bottom: 18px; z-index: 2; justify-content: center; gap: 8px; }
+  #dots i { width: 7px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.22); transition: width .3s, background .3s; }
+  #dots i.on { width: 26px; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+
+  .glass { background: var(--glass); border: 1px solid var(--edge); border-top-color: rgba(255,255,255,.1); border-radius: 30px;
+           backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+           box-shadow: 0 10px 40px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.04); }
+  .float { animation: bob var(--bt, 7s) ease-in-out var(--bd, 0s) infinite alternate; will-change: transform; }
+  @keyframes bob { from { transform: translateY(-4px); } to { transform: translateY(5px); } }
+  .eyebrow { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--dim); }
+
+  /* context line: what the PC is doing */
+  .ctx { display: inline-flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text); letter-spacing: .02em; }
+  .ctx::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+                 box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent), 0 0 14px var(--accent);
+                 animation: pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .45; } }
+
+  /* ---------- page 1: orbit ---------- */
+  #p1 { align-items: center; justify-content: space-between; padding-top: 9vh; }
+  #bigClock { font-size: 28vw; font-weight: 600; letter-spacing: -.05em; line-height: .9; font-variant-numeric: tabular-nums;
+              background: linear-gradient(180deg, #fff 40%, color-mix(in srgb, var(--accent) 35%, #cfcfd8)); -webkit-background-clip: text;
+              background-clip: text; color: transparent; filter: drop-shadow(0 0 22px color-mix(in srgb, var(--accent) 18%, transparent)); }
+  #bigDate { margin-top: 14px; font-size: 15px; color: var(--dim); letter-spacing: .08em; text-align: center; }
+  #p1 .ctx { margin-top: 16px; }
+  #head1 { display: flex; flex-direction: column; align-items: center; }
+  #system { position: relative; width: 100%; display: grid; grid-template-columns: 1fr 1.5fr 1fr; align-items: center; justify-items: center; }
+  .ring { display: grid; justify-items: center; gap: 3px; min-width: 0; }
+  .ring .dial { position: relative; width: var(--size, 92px); height: var(--size, 92px); }
+  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+  .ring circle { fill: none; stroke-width: 5; }
+  .ring .bg { stroke: rgba(255,255,255,.08); }
+  .ring .fg { stroke: var(--ok); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100;
+              transition: stroke-dashoffset .8s, stroke .3s; filter: drop-shadow(0 0 5px currentColor); color: var(--ok); }
+  .ring .pct { position: absolute; inset: 0; display: grid; place-items: center; font-size: calc(var(--size, 92px) * .24);
+               font-weight: 600; font-variant-numeric: tabular-nums; }
+  .ring .name { margin-top: 8px; font-size: 13px; font-weight: 500; }
+  .ring .reset { font-size: 11px; color: var(--dim); white-space: nowrap; }
+  .ring.big { --size: 136px; } .ring.big circle { stroke-width: 4; }
+  #limitsNote { font-size: 11px; color: var(--faint); text-align: center; min-height: 14px; margin-top: 10px; }
+  #nextUp { padding: 12px 18px; font-size: 13px; color: var(--dim); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #nextUp b { color: var(--text); font-weight: 500; }
+
+  /* ---------- page 2: bridge ---------- */
+  #head2 { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; padding: 0 6px; }
+  #head2 .ctx { flex: 0 1 auto; min-width: 0; text-align: right; font-size: 12px; } #smallClock { flex: 0 0 auto; white-space: nowrap; }
+  #smallClock small { font-size: 17px; font-weight: 500; color: var(--dim); letter-spacing: 0; margin-left: 5px; }
+  #smallClock { font-size: 44px; font-weight: 600; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .meters { padding: 13px 18px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .meter { display: grid; grid-template-columns: 1fr auto; align-items: baseline; row-gap: 8px; font-size: 11px; }
+  .meter .track { grid-column: 1 / -1; grid-row: 2; }
+  .meter b { font-weight: 500; color: var(--dim); letter-spacing: .12em; }
+  .meter span { text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .track { height: 5px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+  .track i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--ok);
+             box-shadow: 0 0 10px currentColor; transition: width .5s, background .3s; }
+  .miniLimits { display: grid; grid-template-columns: repeat(3, 1fr); padding: 12px 6px 10px; } #pV .miniLimits { padding: 0; }
+  #p2 .meters { order: 1; } #p2 .miniLimits { order: 2; }
+  .miniLimits .ring { --size: 50px; } .miniLimits .ring .name { font-size: 12px; margin-top: 6px; } .miniLimits .ring .reset { font-size: 11px; }
+  #adaptive { order: 4; display: grid; gap: 16px; }
+  #adaptive:empty { display: none; }
+  .live { padding: 12px 14px; display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center;
+          border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+          box-shadow: 0 0 30px color-mix(in srgb, var(--accent) 10%, transparent), inset 0 1px 0 rgba(255,255,255,.04);
+          animation: arrive .5s cubic-bezier(.2,.9,.3,1.2); }
+  @keyframes arrive { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+  .live img, .live .badge { width: 54px; height: 72px; border-radius: 12px; object-fit: cover; }
+  .live .badge { height: 54px; display: grid; place-items: center; font-size: 26px; color: var(--accent);
+                 background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .live h4 { margin: 0 0 3px; font-size: 15px; font-weight: 500; }
+  .live p { margin: 0; font-size: 12px; color: var(--dim); }
+  .live .big { font-size: 24px; font-weight: 300; text-align: right; font-variant-numeric: tabular-nums; }
+  .live .big small { display: block; font-size: 10px; letter-spacing: .14em; color: var(--dim); }
+  .live .row2 { grid-column: 1 / -1; display: grid; grid-template-columns: 48px 1fr 44px; gap: 12px; align-items: center; }
+  .live .mixMute, .live .mixVal, .live input[type=range] { grid-area: auto; }
+  .live .mixVal { text-align: right; }
+  #pinned { order: 3; flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 12px; align-content: center; }
+  #quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  #pinned .label, #quick .label { font-size: 11px; }
+  #latest { order: 5; padding: 14px 20px 8px; } #latest .th { margin-bottom: 4px; } #latest .rowi { padding: 8px 0; } #latest .rowi p { -webkit-line-clamp: 1; }
+
+  /* ---------- orbs (macros) ---------- */
+  button.orb { animation: none; }
+  button.orb { appearance: none; border: 0; background: none; color: var(--text); font: inherit; padding: 0; width: 100%;
+               display: grid; justify-items: stretch; gap: 8px; cursor: pointer; min-width: 0; }
+  .orb .ball { position: relative; width: 100%; aspect-ratio: 1; border-radius: 26%; display: grid; place-items: center;
+               font-size: 30px; color: color-mix(in srgb, var(--c) 60%, #fff);
+               background: linear-gradient(160deg, color-mix(in srgb, var(--c) 16%, #18181d) 0%, #101014 55%, #0a0a0d 100%);
+               border: 1px solid rgba(255,255,255,.06); border-top-color: rgba(255,255,255,.14);
+               box-shadow: 0 0 24px color-mix(in srgb, var(--c) 10%, transparent), 0 12px 24px rgba(0,0,0,.6);
+               transition: transform .12s; }
+  .orb .ball::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--c); opacity: 0; }
+  .orb:active .ball { transform: scale(.93); }
+  .orb.ok .ball::after { animation: ripple .55s ease-out; }
+  .orb.fail .ball { box-shadow: 0 0 30px var(--hot); }
+  @keyframes ripple { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.25); } }
+  .orb .label { font-size: 12px; font-weight: 500; color: #a9a9b8; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .orb .mono { font-size: 18px; font-weight: 700; letter-spacing: .04em; }
+
+  /* ---------- page 3: macros ---------- */
+  #p3 { justify-content: center; }
+  #p3 .eyebrow, #p4 .eyebrow { text-align: center; }
+  #macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 16px; padding: 18px 8px 40px; }
+  #macros .ball { font-size: 38px; } #macros .label { font-size: 14px; }
+
+  /* ---------- page 4: agenda ---------- */
+  #p4 h2 { margin: 6px 0 0; font-size: 36px; font-weight: 600; letter-spacing: -.03em; text-align: center; }
+  #agenda { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 6px 2px; }
+  .event { padding: 14px 18px; display: grid; grid-template-columns: 62px 1fr; gap: 14px; align-items: center; }
+  .event time { font-size: 15px; font-variant-numeric: tabular-nums; } .event time small { display: block; font-size: 11px; color: var(--dim); }
+  .event h4 { margin: 0; font-size: 15px; font-weight: 500; } .event p { margin: 2px 0 0; font-size: 12px; color: var(--dim); }
+  .event.now { border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 0 34px color-mix(in srgb, var(--accent) 28%, transparent); }
+  .event.now p { color: var(--accent); }
+  #agendaEmpty { margin: auto; text-align: center; color: var(--dim); font-size: 15px; line-height: 1.6; }
+  #agendaEmpty .planet { width: 96px; height: 96px; margin: 0 auto 22px; border-radius: 50%;
+      background: radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--accent) 70%, #fff), color-mix(in srgb, var(--accent2) 45%, #08080e) 55%, #05050a);
+      box-shadow: 0 0 60px color-mix(in srgb, var(--accent) 45%, transparent); }
+  #agendaNote { font-size: 11px; color: var(--faint); text-align: center; }
+
+  /* ---------- sheets ---------- */
+  #sheet { position: fixed; inset: 0; z-index: 5; background: rgba(0,0,0,.9); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px);
+           padding: 22px 16px 16px; display: none; flex-direction: column; gap: 14px; }
+  body.sheetOpen #sheet { display: flex; animation: rise .28s cubic-bezier(.2,.9,.3,1); }
+  @keyframes rise { from { opacity: 0; transform: translateY(30px); } }
+  #sheetHead { display: flex; align-items: center; justify-content: space-between; padding-left: 8px; }
+  #sheetTitle { font-size: 28px; font-weight: 600; letter-spacing: -.02em; }
+  #sheetClose { appearance: none; border: 1px solid var(--edge); background: var(--glass); color: var(--text);
+                width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; }
+  #sheetBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+  #sheetBody.games { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-content: center; }
+  .game { appearance: none; border: 0; background: none; color: var(--text); font: inherit; padding: 0; text-align: left; min-width: 0; }
+  .game .art { position: relative; aspect-ratio: 2 / 3; border-radius: 16px; overflow: hidden; border: 1px solid var(--edge);
+               display: grid; place-items: center; font-size: 26px; font-weight: 700; letter-spacing: .04em;
+               background: radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--accent) 45%, #1a1a26), #08080e);
+               box-shadow: 0 14px 30px rgba(0,0,0,.6); transition: transform .12s; }
+  .game:active .art { transform: scale(.95); }
+  .game img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .game .run { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 8px; font-size: 10px; font-weight: 600;
+               letter-spacing: .1em; background: var(--ok); color: #04130f; }
+  .game h4 { margin: 10px 2px 2px; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .game p { margin: 0 2px; font-size: 11px; color: var(--dim); }
+
+  .mix { padding: 12px 16px 12px 12px; display: grid; grid-template-columns: 52px 1fr auto;
+         grid-template-areas: "mute name val" "mute slider slider"; column-gap: 14px; align-items: center; border-radius: 22px; }
+  .mix.idle .mixName { color: var(--dim); }
+  .mixName { grid-area: name; font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .mixName img { width: 26px; height: 26px; flex: 0 0 auto; } .mixName span { overflow: hidden; text-overflow: ellipsis; }
+  .mixVal { grid-area: val; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--dim); }
+  .mixMute { grid-area: mute; appearance: none; border: 0; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
+             font-size: 24px; color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+  .mixMute.app { position: relative; background: rgba(255,255,255,.05); border-radius: 16px; }
+  .mixMute.app img { width: 36px; height: 36px; display: block; transition: filter .2s, opacity .2s; }
+  .muted .mixMute.app img { filter: grayscale(1); opacity: .35; }
+  .muted .mixMute.app::after { content: ""; position: absolute; left: 8px; right: 8px; top: 50%; height: 3px; border-radius: 2px; background: var(--hot);
+                               transform: rotate(-45deg); box-shadow: 0 0 10px var(--hot); }
+  .muted .mixMute { color: var(--hot); background: color-mix(in srgb, var(--hot) 18%, transparent); }
+  .muted input[type=range] { opacity: .3; }
+  input[type=range] { grid-area: slider; -webkit-appearance: none; appearance: none; width: 100%; height: 38px;
+                      background: transparent; margin: 0; touch-action: none; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
+      background: linear-gradient(to right, var(--accent) var(--v, 0%), rgba(255,255,255,.1) var(--v, 0%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%;
+      background: #fff; margin-top: -10px; box-shadow: 0 0 16px var(--accent); }
+
+  .snip { padding: 14px 10px 14px 18px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; border-radius: 20px; }
+  .snip h4 { margin: 0; font-size: 15px; font-weight: 500; } .snip p { margin: 2px 0 0; font-size: 12px; color: var(--dim); }
+  .snip.ok { border-color: var(--ok); } .snip.ok p { color: var(--ok); }
+  .snip .del { appearance: none; border: 0; background: none; color: var(--faint); width: 44px; height: 44px; display: grid; place-items: center; font-size: 18px; }
+  .snip .del.sure { color: var(--hot); }
+  #snipForm { margin-top: auto; padding: 14px; display: grid; gap: 10px; border-radius: 22px; }
+  #snipForm input { appearance: none; border: 1px solid var(--edge); background: rgba(0,0,0,.35); color: var(--text); font: inherit;
+                    font-size: 16px; padding: 12px 14px; border-radius: 14px; outline: none; user-select: text; -webkit-user-select: text; }
+  #snipForm input:focus { border-color: var(--accent); }
+  #snipForm button { appearance: none; border: 0; border-radius: 14px; padding: 13px; font: inherit; font-weight: 600; color: #05050a; background: var(--accent); }
+  .hint { font-size: 12px; color: var(--faint); text-align: center; padding: 4px 12px; }
+
+  /* ---------- hub tiles: Discord, agents, notifications ---------- */
+  .tile { padding: 18px 20px; display: flex; flex-direction: column; min-height: 0; }
+  .tile.grow { flex: 1 1 0; }
+  .th { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--tint, var(--accent)); margin-bottom: 12px; flex: 0 0 auto; }
+  .th svg { font-size: 17px; } .th .sub { margin-left: auto; color: var(--dim); font-weight: 500; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60%; }
+  .scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; display: flex; flex-direction: column; }
+  .empty { margin: auto; color: var(--faint); font-size: 13px; text-align: center; padding: 14px 10px; }
+  .avatars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 8px; }
+  .av { display: grid; justify-items: center; gap: 7px; font-size: 11px; color: var(--dim); min-width: 0; }
+  .av .pic { position: relative; width: 58px; height: 58px; border-radius: 50%; background: #1c1c22; transition: box-shadow .12s; }
+  .av .pic img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+  .av span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .av.speaking { color: var(--text); } .av.speaking .pic { box-shadow: 0 0 0 3px #30d158, 0 0 20px rgba(48,209,88,.7); }
+  .av .flag { position: absolute; right: -5px; bottom: -5px; width: 23px; height: 23px; border-radius: 50%; display: none; place-items: center;
+              font-size: 13px; font-style: normal; color: #ff453a; background: #2a0f12; border: 2px solid #0e0e11; }
+  .av.muted .flag { display: grid; }
+  #p2 .callLive { order: 4; } .callLive:empty { display: none; }
+  .strip { padding: 12px 16px; display: flex; gap: 14px; align-items: center; overflow: hidden; border-radius: 26px; animation: arrive .5s cubic-bezier(.2,.9,.3,1.2); }
+  .strip .av .pic { width: 44px; height: 44px; } .strip .av span { display: none; }
+  .strip .who { margin-left: auto; text-align: right; font-size: 12px; color: var(--dim); min-width: 0; } .strip .who b { display: block; color: #30d158; font-size: 13px; font-weight: 600; }
+  .msg { display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding: 7px 0; }
+  .msg img { width: 34px; height: 34px; border-radius: 50%; background: #1c1c22; }
+  .msg b { font-size: 13px; font-weight: 600; } .msg time { font-size: 11px; color: var(--faint); margin-left: 7px; }
+  .msg p { margin: 1px 0 0; font-size: 14px; color: rgba(235,235,245,.86); overflow-wrap: anywhere; }
+  .rowi > div { min-width: 0; }
+  .scroll { scrollbar-width: none; overflow-x: hidden; } .scroll::-webkit-scrollbar { display: none; }
+  .rowi { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid rgba(255,255,255,.05); }
+  .rowi:last-child { border: 0; }
+  .rowi h4 { margin: 0; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rowi p { margin: 2px 0 0; font-size: 12px; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .rowi time { font-size: 11px; color: var(--faint); white-space: nowrap; }
+  .tag { font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--tint, var(--accent)); width: 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--faint); }
+  .dot.working { background: #0a84ff; box-shadow: 0 0 12px #0a84ff; animation: pulse 1.2s ease-in-out infinite; }
+  .dot.idle { background: #30d158; }
+  .dot.input, .dot.waiting, .dot.blocked { background: #ff9f0a; box-shadow: 0 0 14px #ff9f0a; }
+  #sheetBody.hogs { gap: 14px; }
+  .hog { display: grid; grid-template-columns: 112px 1fr 70px; gap: 10px; align-items: center; font-size: 13px; padding: 6px 0; }
+  .hog span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hog span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); }
+  .hog .track i { background: var(--tint); box-shadow: none; }
+  /* soft red pulse around the screen edge when a notification arrives */
+  #flash { position: fixed; inset: 0; z-index: 8; pointer-events: none; opacity: 0; border: 3px solid #ff453a; border-radius: 34px;
+           box-shadow: inset 0 0 110px 26px rgba(255,69,58,.85), inset 0 0 14px 2px #ff453a; }
+  /* a new notification drops in over whatever page is showing */
+  #toast { position: fixed; left: 14px; right: 14px; top: 18px; z-index: 9; padding: 16px 20px; display: grid; gap: 4px;
+           background: rgba(22,12,14,.96); border-color: rgba(255,69,58,.45); box-shadow: 0 18px 50px rgba(0,0,0,.7), 0 0 40px rgba(255,69,58,.25);
+           transform: translateY(-140%); opacity: 0; transition: transform .45s cubic-bezier(.2,.9,.3,1.15), opacity .3s; }
+  #toast.show { transform: none; opacity: 1; }
+  #toast .tag { width: auto; --tint: #ff453a; } #toast h4 { margin: 0; font-size: 17px; font-weight: 600; }
+  #toast p { margin: 0; font-size: 14px; color: var(--dim); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  #flash.go { animation: flash 2.8s ease-in-out; }
+  @keyframes flash { 0%, 100% { opacity: 0; } 18% { opacity: 1; } 45% { opacity: .2; } 68% { opacity: .85; } }
+
+  .graph { position: relative; } .graph .th { margin-bottom: 0; }
+  .graph .now { font-size: 40px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .graph .now small { font-size: 16px; color: var(--dim); font-weight: 500; margin-left: 3px; letter-spacing: 0; }
+  .graph > svg { flex: 1 1 0; min-height: 0; width: 100%; margin-top: 6px; overflow: visible; }
+  .graph > svg .line { fill: none; stroke: var(--tint); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .graph > svg .area { fill: var(--tint); opacity: .14; } .graph > svg .grid { stroke: rgba(255,255,255,.07); stroke-width: 1; vector-effect: non-scaling-stroke; }
+
+  #head2 { view-transition-name: head; } #p2 .meters { view-transition-name: meters; } #p2 .miniLimits { view-transition-name: limits; }
+  #pinned { view-transition-name: macros; } #adaptive { view-transition-name: live; } #p2 .callLive { view-transition-name: call; } #latest { view-transition-name: latest; }
+  ::view-transition-group(*) { animation-duration: .38s; animation-timing-function: cubic-bezier(.2,.8,.2,1); }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+
+  #offline { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.94); display: none; place-items: center; text-align: center; }
+  body.offline #offline { display: grid; }
+  #offline div { font-size: 24px; font-weight: 200; color: var(--dim); }
+  #offline small { display: block; margin-top: 8px; font-size: 13px; color: var(--faint); }
+
+  @media (orientation: landscape) {
+    .page { padding: 14px 28px 40px; } #p1 { padding-top: 14px; flex-direction: row; gap: 30px; }
+    #bigClock { font-size: 22vh; } #head1, #system { flex: 1; } #nextUp { display: none; }
+    #p2 { display: grid; grid-template-columns: 1fr 1fr; align-content: start; } #head2, #pinned { grid-column: 1 / -1; }
+    #macros { grid-template-columns: repeat(4, 1fr); --o: 70px; row-gap: 18px; } #macros > :nth-child(3n+2) { margin: 0; }
+  }
+</style>
+</head>
+<body>
+  <div id="space"><div class="nebula a"></div><div class="nebula b"></div><div class="nebula c"></div><div id="vignette"></div></div>
+
+  <main id="pages"><div id="world">
+    <!-- 1: vibe coding - PC load, Claude limits, agents, call, four macros -->
+    <section class="page" id="pV" style="--x:0;--y:-1">
+      <div class="meters glass">
+        <div class="meter" data-m="cpu"><b>CPU</b><div class="track"><i></i></div><span>–</span></div>
+        <div class="meter" data-m="gpu"><b>GPU</b><div class="track"><i></i></div><span>–</span></div>
+        <div class="meter" data-m="ram"><b>RAM</b><div class="track"><i></i></div><span>–</span></div>
+      </div>
+      <div class="glass tile" style="--tint:var(--orange); padding-bottom: 12px"><div class="th"><i data-icon="spark"></i><span>Claude usage</span><span class="sub" id="limitsNote"></span></div>
+        <div class="miniLimits">
+        <div class="ring" data-limit="five_hour"><div class="dial"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46" pathLength="100"/><circle class="fg" cx="50" cy="50" r="46" pathLength="100"/></svg><div class="pct">–</div></div><div class="name">5 hours</div><div class="reset">no data</div></div>
+        <div class="ring" data-limit="seven_day"><div class="dial"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46" pathLength="100"/><circle class="fg" cx="50" cy="50" r="46" pathLength="100"/></svg><div class="pct">–</div></div><div class="name">Week</div><div class="reset">no data</div></div>
+        <div class="ring" data-limit="fable"><div class="dial"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46" pathLength="100"/><circle class="fg" cx="50" cy="50" r="46" pathLength="100"/></svg><div class="pct">–</div></div><div class="name">Fable</div><div class="reset">no data</div></div>
+        </div>
+      </div>
+      <div class="glass tile grow" style="--tint:var(--blue)"><div class="th"><i data-icon="users"></i><span>Agents</span><span class="sub" id="agentCount"></span></div><div id="agentList" class="scroll"></div></div>
+      <div class="callLive"></div>
+      <div id="quick"></div>
+    </section>
+
+    <!-- 2: rest of today -->
+    <section class="page" id="p4" style="--x:-1;--y:0">
+      <div class="eyebrow">Rest of today</div>
+      <h2 id="agendaTitle"></h2>
+      <div id="agenda"></div>
+      <div id="agendaNote"></div>
+    </section>
+
+    <!-- 3: main - status, macros, and the call or the newest notifications -->
+    <section class="page" id="p2" style="--x:0;--y:0">
+      <div id="head2"><div id="smallClock">--:--<small></small></div><div class="ctx" data-ctx></div></div>
+      <div id="adaptive"></div>
+      <div class="callLive"></div>
+      <div class="meters glass float" style="--bt:9s">
+        <div class="meter" data-m="cpu"><b>CPU</b><div class="track"><i></i></div><span>–</span></div>
+        <div class="meter" data-m="gpu"><b>GPU</b><div class="track"><i></i></div><span>–</span></div>
+        <div class="meter" data-m="ram"><b>RAM</b><div class="track"><i></i></div><span>–</span></div>
+      </div>
+      <div class="miniLimits glass float" style="--bt:8s;--bd:-4s">
+        <div class="ring" data-limit="five_hour"><div class="dial"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46" pathLength="100"/><circle class="fg" cx="50" cy="50" r="46" pathLength="100"/></svg><div class="pct">–</div></div><div class="name">5 hours</div><div class="reset">no data</div></div>
+        <div class="ring" data-limit="seven_day"><div class="dial"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46" pathLength="100"/><circle class="fg" cx="50" cy="50" r="46" pathLength="100"/></svg><div class="pct">–</div></div><div class="name">Week</div><div class="reset">no data</div></div>
+        <div class="ring" data-limit="fable"><div class="dial"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46" pathLength="100"/><circle class="fg" cx="50" cy="50" r="46" pathLength="100"/></svg><div class="pct">–</div></div><div class="name">Fable</div><div class="reset">no data</div></div>
+      </div>
+      <div id="pinned"></div>
+      <div id="latest" class="glass tile" style="--tint:var(--red)"><div class="th"><i data-icon="bell"></i><span>Latest</span><span class="sub" id="noteCount"></span></div><div id="noteList"></div></div>
+    </section>
+
+    <!-- 4: all macros -->
+    <section class="page" id="p3" style="--x:1;--y:0">
+      <div class="eyebrow">Macros</div>
+      <div id="macros"></div>
+    </section>
+
+    <!-- 5: Discord - call, the open channel, notifications -->
+    <section class="page" id="pD" style="--x:0;--y:1">
+      <div class="glass tile" style="--tint:var(--green)"><div class="th"><i data-icon="users"></i><span>Call</span><span class="sub" id="callName"></span></div><div id="callGrid" class="avatars"></div></div>
+      <div class="glass tile grow" style="--tint:var(--indigo)"><div class="th"><i data-icon="chat"></i><span>Board</span><span class="sub" id="chatName"></span></div><div id="chatList" class="scroll"></div></div>
+      <div class="glass tile" style="--tint:var(--pink); max-height: 26%"><div class="th"><i data-icon="bell"></i><span>Discord notifications</span></div><div id="dnList" class="scroll"></div></div>
+    </section>
+
+    <!-- two down: load graphs and frame rate -->
+    <section class="page" id="pG" style="--x:0;--y:2">
+      <div class="glass tile grow graph" data-g="cpu" style="--tint:var(--blue)"><div class="th"><i data-icon="activity"></i><span>CPU</span><span class="sub"></span></div><b class="now">–</b><svg viewBox="0 0 300 100" preserveAspectRatio="none"></svg></div>
+      <div class="glass tile grow graph" data-g="gpu" style="--tint:var(--orange)"><div class="th"><i data-icon="flame"></i><span>GPU</span><span class="sub"></span></div><b class="now">–</b><svg viewBox="0 0 300 100" preserveAspectRatio="none"></svg></div>
+      <div class="glass tile grow graph" data-g="ram" style="--tint:var(--purple)"><div class="th"><i data-icon="sliders"></i><span>RAM</span><span class="sub"></span></div><b class="now">–</b><svg viewBox="0 0 300 100" preserveAspectRatio="none"></svg></div>
+      <div class="glass tile graph" style="--tint:var(--green)"><div class="th"><i data-icon="gamepad"></i><span>FPS</span><span class="sub" id="fpsSub"></span></div><b class="now" id="fpsNow">–</b><svg viewBox="0 0 300 100" preserveAspectRatio="none" style="height: 70px; flex: 0 0 auto"></svg><div class="empty" id="fpsNote" style="margin: 0; padding: 0 0 4px; text-align: left"></div></div>
+    </section>
+  </div></main>
+  <nav id="dots"><i></i><i></i><i></i><i></i><i></i></nav>
+
+  <div id="sheet"><div id="sheetHead"><span id="sheetTitle"></span><button id="sheetClose"></button></div><div id="sheetBody"></div></div>
+  <div id="flash"></div>
+  <div id="toast" class="glass"><span class="tag"></span><h4></h4><p></p></div>
+  <div id="offline"><div>PC is offline<small>The screen will sleep until it comes back</small></div></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+let state = null, buttonsKey = "", lastOk = Date.now(), wakeLock = null, pageVersion = 0, lastGame = 0, adaptiveKey = "";
+
+/* ---- icons: simple line drawings, named in config.json. Any other text is shown as letters. ---- */
+const ICONS = {
+  gamepad:  '<rect x="2" y="6.5" width="20" height="11" rx="5.5"/><path d="M7 10.5v3M5.5 12h3"/><circle cx="15.2" cy="13.2" r=".5"/><circle cx="17.8" cy="10.8" r=".5"/>',
+  spark:    '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/>',
+  sliders:  '<path d="M5 4v5M5 15v5M12 4v1M12 11v9M19 4v8M19 18v2"/><circle cx="5" cy="12" r="2.6"/><circle cx="12" cy="8" r="2.6"/><circle cx="19" cy="15" r="2.6"/>',
+  volume:   '<path d="M11 5 6.5 9H3v6h3.5L11 19z"/><path d="M15.5 8.8a4.5 4.5 0 0 1 0 6.4M18.3 6a8.5 8.5 0 0 1 0 12"/>',
+  mute:     '<path d="M11 5 6.5 9H3v6h3.5L11 19z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+  capture:  '<path d="M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5"/><circle cx="12" cy="12" r="3"/>',
+  monitor:  '<rect x="3" y="4" width="18" height="12.5" rx="2.5"/><path d="M8.5 20.5h7M12 16.5v4"/>',
+  activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  text:     '<path d="M5 6h14M12 6v13M9 19h6"/>',
+  voice:    '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
+  trash:    '<path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"/>',
+  flame:    '<path d="M12 3c.5 3.5 5 5.5 5 10.5a5 5 0 0 1-10 0c0-2 1-3.2 2-4.2.3 1.6 1 2.4 2 2.7-.4-3 .1-6.5 1-9z"/>',
+  bell:     '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/>',
+  chat:     '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4A2.5 2.5 0 0 1 4 13.5z"/>',
+  users:    '<circle cx="9" cy="8.5" r="3.3"/><path d="M2.8 19.5a6.2 6.2 0 0 1 12.4 0M16 5.6a3.3 3.3 0 0 1 0 5.8M17.5 14.2a6 6 0 0 1 3.7 5.3"/>',
+  micoff:   '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M4 4l16 16"/>',
+  close:    '<path d="M6 6l12 12M18 6 6 18"/>',
+};
+const svg = name => '<svg class="i" viewBox="0 0 24 24">' + ICONS[name] + '</svg>';
+
+/* ---- space: three layers of drifting stars that shift a little as you swipe ---- */
+(function stars() {
+  const space = $("space"), W = innerWidth, H = innerHeight;
+  [[1, 70, 240], [1.6, 40, 170], [2.4, 16, 110]].forEach(([size, count, secs], layer) => {
+    const wrap = el("div", "stars"); wrap.dataset.depth = (layer + 1) * 0.05;
+    const dots = [];
+    for (let n = 0; n < count; n++) {
+      const x = Math.random() * W * 1.3, y = Math.random() * H, a = (0.35 + Math.random() * 0.65).toFixed(2);
+      dots.push(`${x}px ${y}px rgba(255,255,255,${a * 0.55})`, `${x}px ${y + H}px rgba(255,255,255,${a * 0.55})`);  // doubled so the loop is seamless
+    }
+    const dot = el("i"); dot.style.setProperty("--s", size + "px"); dot.style.setProperty("--t", secs + "s");
+    dot.style.boxShadow = dots.join(","); wrap.append(dot); space.insertBefore(wrap, $("vignette"));
+  });
+})();
+
+/* ---- pages: main in the middle; calendar left, vibe coding up, macros right, messages down ---- */
+const pages = $("pages"), world = $("world");
+let pos = { x: 0, y: 0 }, drag = null;
+function place(x, y, animate) {
+  world.style.transition = animate ? "transform .36s cubic-bezier(.2,.8,.2,1)" : "none";
+  world.style.transform = "translate3d(" + (-x * innerWidth) + "px," + (-y * innerHeight) + "px,0)";
+  document.querySelectorAll(".stars").forEach(s => s.style.setProperty("--px", -x * innerWidth * s.dataset.depth + "px"));
+}
+function go(x, y) { pos = { x, y }; place(x, y, true); if (y === 2) loadGraphs(); }
+function goHome() { go(0, 0); }
+pages.addEventListener("touchstart", e => {
+  if (e.touches.length !== 1 || e.target.closest("input")) { drag = null; return; }
+  drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, axis: null, list: e.target.closest(".scroll, #agenda"), dx: 0, dy: 0 };
+}, { passive: true });
+pages.addEventListener("touchmove", e => {
+  if (!drag || drag.axis === "none") return;
+  const dx = e.touches[0].clientX - drag.x, dy = e.touches[0].clientY - drag.y;
+  if (!drag.axis) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+    drag.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    if (drag.axis === "x" ? pos.y !== 0 : pos.x !== 0) drag.axis = "none";        // side pages only lead back to the middle
+    const l = drag.list;                                                            // a list scrolls first; the page moves once it hits its end
+    if (drag.axis === "y" && l && l.scrollHeight > l.clientHeight + 2 &&
+        !(dy > 0 ? l.scrollTop <= 0 : l.scrollTop + l.clientHeight >= l.scrollHeight - 1)) drag.axis = "none";
+    if (drag.axis === "none") return;
+  }
+  const clamp = v => Math.max(-1, Math.min(1, v)), clampY = v => Math.max(-1, Math.min(2, v));
+  drag.dx = dx; drag.dy = dy;
+  if (drag.axis === "x") place(clamp(pos.x - dx / innerWidth), 0, false); else place(0, clampY(pos.y - dy / innerHeight), false);
+}, { passive: true });
+function endDrag() {
+  if (!drag || !drag.axis || drag.axis === "none") { drag = null; return; }
+  const d = drag.axis === "x" ? drag.dx / innerWidth : drag.dy / innerHeight, step = Math.abs(d) > 0.14 ? -Math.sign(d) : 0;
+  const clamp = v => Math.max(-1, Math.min(1, v));
+  if (drag.axis === "x") go(clamp(pos.x + step), 0); else go(0, Math.max(-1, Math.min(2, pos.y + step)));
+  drag = null;
+}
+pages.addEventListener("touchend", endDrag); pages.addEventListener("touchcancel", endDrag);
+addEventListener("resize", () => place(pos.x, pos.y, false));
+place(0, 0, false);
+
+/* ---- keep the screen on only while the PC answers ---- */
+async function holdScreen(on) {
+  try {
+    if (on && !wakeLock && "wakeLock" in navigator && document.visibilityState === "visible") {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    } else if (!on && wakeLock) {
+      await wakeLock.release();
+    }
+  } catch (e) { /* not supported or refused: the phone's own timeout applies */ }
+}
+
+/* ---- helpers ---- */
+const tone = pct => pct >= 90 ? "var(--hot)" : pct >= 70 ? "var(--warn)" : "var(--ok)";
+const hhmm = d => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+function span(mins) {
+  const d = Math.floor(mins / 1440), h = Math.floor(mins % 1440 / 60), m = mins % 60;
+  return d ? d + "d " + h + "h" : h ? h + "h " + m + "m" : m + "m";
+}
+function ago(unixSeconds) {
+  if (!unixSeconds) return "never played";
+  const mins = Math.max(0, Math.round((Date.now() / 1000 - unixSeconds) / 60));
+  return mins < 2 ? "played just now" : mins < 60 ? mins + " min ago" : mins < 1440 ? Math.round(mins / 60) + " h ago"
+       : mins < 2880 ? "yesterday" : Math.round(mins / 1440) + " days ago";
+}
+function setMeter(id, pct) {
+  document.querySelectorAll('[data-m="' + id + '"]').forEach(m => {
+    m.querySelector("span").textContent = pct + "%";
+    const bar = m.querySelector("i");
+    bar.style.width = Math.max(0, Math.min(100, pct)) + "%";
+    bar.style.background = bar.style.color = tone(pct);
+  });
+}
+function showLimits(limits) {
+  const fableKey = Object.keys(limits).find(k => /fable/i.test(k));   // the per-model weekly window
+  document.querySelectorAll("[data-limit]").forEach(ring => {
+    const win = limits[ring.dataset.limit === "fable" ? fableKey : ring.dataset.limit];
+    const fg = ring.querySelector(".fg"), reset = ring.querySelector(".reset");
+    if (!win || win.used_percentage == null) {
+      ring.querySelector(".pct").textContent = "–"; fg.style.strokeDashoffset = 100; if (reset) reset.textContent = "no data"; return;
+    }
+    const at = typeof win.resets_at === "number" ? win.resets_at * (win.resets_at < 1e12 ? 1000 : 1) : Date.parse(win.resets_at);
+    const mins = Math.round((at - Date.now()) / 60000), over = isFinite(mins) && mins <= 0;
+    const pct = over ? 0 : Math.round(win.used_percentage);
+    ring.querySelector(".pct").textContent = pct + "%";
+    fg.style.strokeDashoffset = 100 - Math.min(100, pct);
+    fg.style.stroke = fg.style.color = tone(pct);
+    if (reset) reset.textContent = over ? "window has reset" : isFinite(mins) ? "resets in " + span(mins) : "";
+  });
+}
+function tickClock() {
+  const now = new Date();
+  $("smallClock").firstChild.nodeValue = hhmm(now);
+  $("smallClock").lastChild.textContent = String(now.getSeconds()).padStart(2, "0");
+}
+
+/* ---- context: recolour and reshape around what the PC is doing ---- */
+const THEMES = {
+  desktop: ["#0a84ff", "#5e5ce6"], browser: ["#40c8e0", "#0a84ff"], game: ["#ff9f0a", "#ff375f"],
+  claude: ["#ff9f0a", "#bf5af2"], discord: ["#5e5ce6", "#bf5af2"], code: ["#30d158", "#40c8e0"], steam: ["#40c8e0", "#0a84ff"],
+};
+const CTX_TEXT = { desktop: "On the desktop", browser: "Browsing", claude: "Working with Claude", discord: "In Discord", code: "Coding", steam: "In Steam" };
+function smooth(change) {         // let the browser animate everything from the old layout to the new one
+  if (document.startViewTransition && document.visibilityState === "visible" && !drag) document.startViewTransition(change); else change();
+}
+function showContext(ctx, discord, inCall) {
+  const key = (ctx.game ? "g" + ctx.game.appid : "") + (discord ? "d" : "");
+  if (key !== adaptiveKey && adaptiveKey !== null) smooth(() => drawContext(ctx, discord, inCall)); else drawContext(ctx, discord, inCall);
+}
+function drawContext(ctx, discord, inCall) {
+  const kind = discord && ctx.kind !== "game" ? "discord" : ctx.kind;
+  const [a, b] = THEMES[kind] || THEMES.desktop;
+  document.documentElement.style.setProperty("--accent", a);
+  document.documentElement.style.setProperty("--accent2", b);
+  let line = CTX_TEXT[ctx.kind] || "On the desktop";
+  if (ctx.kind === "desktop" && ctx.app && ctx.app !== "explorer") line = "Using " + ctx.app.charAt(0).toUpperCase() + ctx.app.slice(1);
+  if (ctx.game) line = "In game · " + ctx.game.name + " · " + span(Math.max(0, Math.round((Date.now() / 1000 - ctx.game.since) / 60)));
+  else if (discord || inCall) line = "On a call · " + line.replace(/^Working with /, "").replace(/^On the desktop$/, "desktop");
+  document.querySelectorAll("[data-ctx]").forEach(n => { n.textContent = line; });
+
+  // cards that only exist while something is happening
+  const key = (ctx.game ? "g" + ctx.game.appid : "") + (discord ? "d" : "");
+  const box = $("adaptive");
+  if (key !== adaptiveKey) {
+    adaptiveKey = key; box.replaceChildren();
+    if (ctx.game) {
+      const card = el("div", "glass live"); card.id = "gameCard";
+      const img = el("img"); img.src = "/api/cover/" + ctx.game.appid; img.onerror = () => img.replaceWith(Object.assign(el("div", "badge"), { innerHTML: svg("gamepad") }));
+      const mid = el("div"); mid.append(el("h4", null, ctx.game.name), el("p"));
+      const big = el("div", "big"); big.innerHTML = '<span></span><small>GPU</small>';
+      card.append(img, mid, big); box.append(card);
+    }
+    if (discord) {
+      const card = el("div", "glass live"); card.id = "discordCard";
+      const badge = el("div", "badge"); badge.innerHTML = svg("voice");
+      const mid = el("div"); mid.append(el("h4", null, "Discord call"), el("p", null, "Live audio"));
+      const mute = el("button", "mixMute");
+      const row = el("div", "row2"), val = el("span", "mixVal"), slider = el("input"); slider.type = "range"; slider.min = 0; slider.max = 100;
+      row.append(el("span", "eyebrow", "Vol"), slider, val);
+      slider.addEventListener("input", () => { card.dataset.drag = Date.now(); paint(card, +slider.value); throttleMixer("Discord", +slider.value); });
+      mute.addEventListener("click", () => { const m = !card.classList.contains("muted"); setMuted(card, mute, m); setMixer("Discord", { muted: m }); });
+      card.append(badge, mid, mute, row); box.append(card);
+    }
+    if (ctx.game && ctx.game.appid !== lastGame) goHome();   // a game just started: bring the status page forward
+  }
+  lastGame = ctx.game ? ctx.game.appid : 0;
+  if (ctx.game && $("gameCard")) {
+    $("gameCard").querySelector("p").textContent = "Playing for " + span(Math.max(0, Math.round((Date.now() / 1000 - ctx.game.since) / 60)));
+    $("gameCard").querySelector(".big span").textContent = state.fps ? state.fps.fps : state.gpu ? state.gpu.pct + "%" : "–";
+    $("gameCard").querySelector(".big small").textContent = state.fps ? "FPS" : "GPU";
+  }
+  if (discord && $("discordCard")) {
+    const card = $("discordCard");
+    setMuted(card, card.querySelector(".mixMute"), discord.muted);
+    if (Date.now() - (+card.dataset.drag || 0) > 1500) { card.querySelector("input").value = discord.volume; paint(card, discord.volume); }
+  }
+}
+
+/* ---- macros ---- */
+function makeOrb(b, onClick, delay) {
+  const orb = el("button", "orb float");
+  orb.style.setProperty("--c", b.color || "#8b8bff");
+  orb.style.setProperty("--bt", 6 + (delay % 4) + "s"); orb.style.setProperty("--bd", -delay * 1.7 + "s");
+  const ball = el("span", "ball");
+  if (ICONS[b.icon]) ball.innerHTML = svg(b.icon); else { ball.classList.add("mono"); ball.textContent = b.icon || (b.label || "?").slice(0, 2); }
+  orb.append(ball, el("span", "label", b.label || b.id));
+  orb.addEventListener("click", () => onClick(orb));
+  return orb;
+}
+function buildButtons(buttons) {
+  const key = JSON.stringify(buttons);
+  if (key === buttonsKey) return;
+  buttonsKey = key;
+  const act = b => orb => b.kind === "mixer" ? openMixer() : b.kind === "games" ? openGames() : b.kind === "snippets" ? openSnippets() : b.kind === "hogs" ? openHogs() : press(b.id, orb);
+  $("macros").replaceChildren(...buttons.map((b, i) => makeOrb(b, act(b), i)));
+  $("pinned").replaceChildren(...buttons.map((b, i) => makeOrb(b, act(b), i + 2)));
+  $("quick").replaceChildren(...buttons.slice(0, 4).map((b, i) => makeOrb(b, act(b), i + 1)));
+}
+function flash(node, ok) { node.classList.add(ok ? "ok" : "fail"); setTimeout(() => node.classList.remove("ok", "fail"), 600); }
+async function post(path, body) {
+  try {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Deck": "1" }, body: JSON.stringify(body) });
+    return r.ok ? await r.json() : null;
+  } catch (e) { return null; }
+}
+async function press(id, node) {
+  if (navigator.vibrate) navigator.vibrate(12);
+  flash(node, !!(await post("/api/press", { id })));
+}
+
+/* ---- sheets ---- */
+let mixerTimer = null, mixerKey = "", mixerRows = {}, dragging = null, sendTimers = {};
+function openSheet(title, mode) {
+  $("sheetTitle").textContent = title; $("sheetBody").className = mode; $("sheetBody").replaceChildren();
+  document.body.classList.add("sheetOpen");
+}
+function closeSheet() { document.body.classList.remove("sheetOpen"); clearInterval(mixerTimer); mixerTimer = null; clearInterval(hogTimer); hogTimer = null; }
+
+function openGames() {
+  openSheet("Games", "games");
+  $("sheetBody").append(...(state.games || []).map(g => {
+    const card = el("button", "game"), art = el("div", "art", g.name.split(/[\s:-]+/).map(w => w[0]).join("").slice(0, 3).toUpperCase());
+    const img = el("img"); img.src = "/api/cover/" + g.appid; img.onerror = () => img.remove(); art.append(img);
+    if (g.running) art.append(el("span", "run", "RUNNING"));
+    card.append(art, el("h4", null, g.name), el("p", null, g.running ? "playing now" : ago(g.last_played)));
+    card.addEventListener("click", async () => { if (navigator.vibrate) navigator.vibrate(12); await post("/api/launch", { appid: g.appid }); setTimeout(closeSheet, 350); });
+    return card;
+  }));
+}
+
+function openMixer() {
+  openSheet("Volume", "mixer"); mixerKey = ""; mixerRows = {};
+  loadMixer(); mixerTimer = setInterval(loadMixer, 2000);   // picks up apps that start or stop playing
+}
+async function loadMixer() {
+  let apps;
+  try { apps = (await (await fetch("/api/mixer")).json()).apps; } catch (e) { return; }
+  if (!apps || !mixerTimer) return;
+  const key = apps.map(a => a.name).join("|");
+  if (key !== mixerKey) {            // the list of apps changed: rebuild the rows
+    mixerKey = key; mixerRows = {};
+    $("sheetBody").replaceChildren(...apps.map(a => {
+      const row = el("div", "glass mix"), mute = el("button", "mixMute"), val = el("div", "mixVal");
+      const name = el("div", "mixName", a.name.charAt(0).toUpperCase() + a.name.slice(1));
+      if (a.icon) {
+        const pic = el("img"); pic.src = "/api/appicon/" + encodeURIComponent(a.name); mute.classList.add("app"); mute.append(pic);
+        pic.onerror = () => { mute.classList.remove("app"); delete mute.dataset.muted; setMuted(row, mute, row.classList.contains("muted")); };
+      }
+      const slider = el("input"); slider.type = "range"; slider.min = 0; slider.max = 100;
+      slider.addEventListener("pointerdown", () => { dragging = a.name; });
+      slider.addEventListener("input", () => { dragging = a.name; paint(row, +slider.value); throttleMixer(a.name, +slider.value); });
+      slider.addEventListener("change", () => { setMixer(a.name, { volume: +slider.value }); setTimeout(() => { dragging = null; }, 600); });
+      mute.addEventListener("click", () => { const m = !row.classList.contains("muted"); setMuted(row, mute, m); setMixer(a.name, { muted: m }); });
+      row.append(mute, name, val, slider);
+      mixerRows[a.name] = { row, mute, slider };
+      return row;
+    }));
+  }
+  for (const a of apps) {
+    const r = mixerRows[a.name];
+    r.row.classList.toggle("idle", !a.active);
+    setMuted(r.row, r.mute, a.muted);
+    if (dragging !== a.name) { r.slider.value = a.volume; paint(r.row, a.volume); }
+  }
+}
+function setMuted(row, button, muted) {
+  if (button.dataset.muted === String(muted)) return;
+  button.dataset.muted = muted; row.classList.toggle("muted", muted);
+  if (!button.classList.contains("app")) button.innerHTML = svg(muted ? "mute" : "volume");
+}
+function paint(row, volume) {
+  row.querySelector(".mixVal").textContent = volume + "%";
+  row.querySelector("input").style.setProperty("--v", volume + "%");
+}
+function setMixer(name, change) { post("/api/mixer", { name, ...change }); }
+function throttleMixer(name, volume) {
+  sendTimers[name] = sendTimers[name] || setTimeout(() => { sendTimers[name] = null; setMixer(name, { volume: +(mixerRows[name] ? mixerRows[name].slider.value : volume) }); }, 60);
+}
+
+function openSnippets() { openSheet("Snippets", "snippets"); drawSnippets(state.snippets || []); }
+function drawSnippets(items) {
+  const rows = items.map(s => {
+    const row = el("div", "glass snip"), info = el("div"), del = el("button", "del");
+    const sub = el("p", null, s.preview);
+    info.append(el("h4", null, s.label), sub); del.innerHTML = svg("trash");
+    info.addEventListener("click", async () => {
+      if (navigator.vibrate) navigator.vibrate(12);
+      const ok = await post("/api/snippet", { action: "type", id: s.id });
+      sub.textContent = ok ? "typed on the PC" : "could not type"; flash(row, !!ok);
+      setTimeout(() => { sub.textContent = s.preview; }, 1500);
+    });
+    del.addEventListener("click", async () => {            // first tap arms, second tap deletes
+      if (!del.classList.contains("sure")) { del.classList.add("sure"); setTimeout(() => del.classList.remove("sure"), 2500); return; }
+      const r = await post("/api/snippet", { action: "delete", id: s.id }); if (r) { state.snippets = r.snippets; drawSnippets(r.snippets); }
+    });
+    row.append(info, del); return row;
+  });
+  const form = el("form", "glass"); form.id = "snipForm";
+  const label = el("input"); label.placeholder = "Name (for example: Email)"; label.maxLength = 40;
+  const text = el("input"); text.placeholder = "Text to type"; text.autocapitalize = "off"; text.autocomplete = "off";
+  const save = el("button", null, "Save snippet");
+  form.append(label, text, save);
+  form.addEventListener("submit", async e => {
+    e.preventDefault(); if (!text.value.trim()) return;
+    const r = await post("/api/snippet", { action: "add", label: label.value, text: text.value });
+    if (r) { state.snippets = r.snippets; drawSnippets(r.snippets); }
+  });
+  const hint = el("div", "hint", items.length ? "Tap one to type it into whatever is focused on the PC." : "Save things you type often: email, phone number, postcode.");
+  $("sheetBody").replaceChildren(...rows, hint, form);
+}
+
+/* ---- hub tiles: Discord, Claude agents, notifications ---- */
+document.querySelectorAll("[data-icon]").forEach(i => { i.outerHTML = svg(i.dataset.icon); });
+const seen = {};
+function changed(name, data) { const k = JSON.stringify(data); if (seen[name] === k) return false; seen[name] = k; return true; }
+function relTime(sec) {
+  const m = Math.max(0, Math.round((Date.now() / 1000 - sec) / 60));
+  return m < 1 ? "now" : m < 60 ? m + " min" : m < 1440 ? Math.round(m / 60) + " h" : Math.round(m / 1440) + " d";
+}
+function rowItem(lead, title, body, time) {
+  const row = el("div", "rowi"), mid = el("div");
+  mid.append(el("h4", null, title)); if (body) mid.append(el("p", null, body));
+  row.append(lead || el("span"), mid, el("time", null, relTime(time))); return row;
+}
+function avatarEl(m) {
+  const a = el("div", "av"), pic = el("div", "pic"), img = el("img"), flag = el("i", "flag");
+  a.dataset.uid = m.id; img.src = m.avatar; img.onerror = () => img.remove(); flag.innerHTML = svg("micoff");
+  pic.append(img, flag); a.append(pic, el("span", null, m.name)); markAvatar(a, m); return a;
+}
+function markAvatar(a, m) { a.classList.toggle("speaking", !!m.speaking && !m.muted); a.classList.toggle("muted", !!(m.muted || m.deaf)); }
+function markCall(members) {
+  for (const m of members) document.querySelectorAll('.av[data-uid="' + m.id + '"]').forEach(a => markAvatar(a, m));
+  document.querySelectorAll(".strip .who").forEach(who => { const names = members.filter(m => m.speaking && !m.muted).map(m => (state.dc.call.members.find(x => x.id === m.id) || {}).name).filter(Boolean);
+             who.querySelector("b").textContent = names.join(", "); });
+}
+let voiceTimer = null;
+function voicePoll(on) {          // during a call, ask several times a second who is talking
+  if (on && !voiceTimer) voiceTimer = setInterval(async () => {
+    try { const v = await (await fetch("/api/voice")).json(); if (v.members) markCall(v.members); } catch (e) {}
+  }, 350);
+  if (!on && voiceTimer) { clearInterval(voiceTimer); voiceTimer = null; }
+}
+let callShown = null;
+function showDiscord(dc) {
+  const on = !!(dc && dc.call);
+  if (callShown !== null && on !== callShown) smooth(() => drawDiscord(dc)); else drawDiscord(dc);
+  callShown = on;
+}
+function drawDiscord(dc) {
+  const call = dc && dc.call, chat = dc && dc.chat, notes = dc ? dc.notes : [];
+  if (changed("call", [dc && dc.status, call && [call.name, call.members.map(m => [m.id, m.name, m.avatar])]])) {
+    $("callName").textContent = call && call.name !== "Call" ? call.name : "";
+    const idle = !dc || dc.status === "offline" ? "Discord is not connected." : dc.status === "authorize" ? "Click Authorize in the Discord window on your PC."
+               : dc.status === "declined" ? "Discord access was not approved. It will ask again later." : "Not in a call.";
+    $("callGrid").replaceChildren(...(call ? call.members.map(avatarEl) : [el("div", "empty", idle)]));
+    $("callGrid").style.display = call ? "" : "flex";
+    $("latest").style.display = call ? "none" : "";
+    document.querySelectorAll(".callLive").forEach(live => {     // compact version on the vibe and main pages, only while in a call
+      live.replaceChildren();
+      if (!call) return;
+      const strip = el("div", "glass strip"), who = el("div", "who");
+      who.append(el("b"), document.createTextNode(call.name === "Call" ? "In a call" : call.name));
+      strip.append(...call.members.slice(0, 5).map(avatarEl), who); live.append(strip);
+    });
+  }
+  if (call) markCall(call.members);
+  voicePoll(!!call);
+  if (changed("chat", chat)) {
+    $("chatName").textContent = chat ? "#" + chat.channel + " · " + chat.guild : "";
+    const list = $("chatList");
+    list.replaceChildren(...(chat && chat.messages.length ? chat.messages.map(m => {
+      const row = el("div", "msg"), img = el("img"), body = el("div"), head = el("div");
+      img.src = m.avatar; img.onerror = () => { img.style.visibility = "hidden"; };
+      head.append(el("b", null, m.author), el("time", null, m.time ? hhmm(new Date(m.time)) : ""));
+      body.append(head, el("p", null, m.text)); row.append(img, body); return row;
+    }) : [el("div", "empty", "Open a server channel in Discord on the PC and it appears here.")]));
+    list.scrollTop = list.scrollHeight;
+  }
+  if (changed("dnotes", notes)) $("dnList").replaceChildren(...(notes.length ? notes.map(n => rowItem(null, n.title, n.body, n.time))
+      : [el("div", "empty", "No Discord notifications yet.")]));
+}
+const STATUS_TEXT = { working: "Working", idle: "Idle", input: "Needs you", waiting: "Needs you", blocked: "Needs you" };
+function showAgents(list) {
+  const busy = list.filter(a => a.status === "working").length;
+  $("agentCount").textContent = list.length ? busy + " working · " + list.length + " open" : "";
+  $("agentList").replaceChildren(...(list.length ? list.map(a => rowItem(el("span", "dot " + a.status), a.name,
+      (STATUS_TEXT[a.status] || a.status) + (a.folder ? " · " + a.folder : ""), a.since)) : [el("div", "empty", "No Claude sessions are open.")]));
+}
+function feed(s) {              // PC and Discord notifications as one list, newest first
+  const dc = s.dc && s.dc.status === "connected";
+  const pc = (s.notifications || []).filter(n => !(dc && /discord/i.test(n.app))).map(n => ({ key: "p" + n.id, app: n.app, title: n.title, body: n.body, time: n.time }));
+  const dn = (s.dc ? s.dc.notes : []).map(n => ({ key: "d" + n.id, app: "Discord", title: n.title, body: n.body, time: n.time }));
+  return pc.concat(dn).sort((a, b) => b.time - a.time);
+}
+let knownNotes = null, toastTimer = null;
+function showLatest(s) {
+  const list = feed(s);
+  if (changed("notes", list.slice(0, 2).map(n => n.key))) {
+    $("noteCount").textContent = list.length > 2 ? "+" + (list.length - 2) + " more" : "";
+    $("noteList").replaceChildren(...(list.length ? list.slice(0, 2).map(n => rowItem(el("span", "tag", n.app), n.title, n.body, n.time))
+        : [el("div", "empty", "Nothing new.")]));
+  }
+  const fresh = knownNotes ? list.filter(n => !knownNotes.has(n.key)) : [];
+  knownNotes = new Set(list.map(n => n.key));
+  if (fresh.length) popNote(fresh[0]);
+}
+function popNote(n) {             // drop the notification over the screen and light the edges
+  const t = $("toast"), f = $("flash");
+  t.querySelector(".tag").textContent = n.app; t.querySelector("h4").textContent = n.title; t.querySelector("p").textContent = n.body || "";
+  t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 7000);
+  f.classList.remove("go"); void f.offsetWidth; f.classList.add("go");
+  if (navigator.vibrate) navigator.vibrate([30, 70, 30]);
+}
+$("toast").addEventListener("click", () => $("toast").classList.remove("show"));
+
+/* ---- graphs page: the last six minutes ---- */
+let graphBusy = false;
+async function loadGraphs() {
+  if (graphBusy) return; graphBusy = true;
+  try {
+    const h = await (await fetch("/api/history")).json();
+    document.querySelectorAll(".graph[data-g]").forEach(tile => {
+      const v = h[tile.dataset.g] || [], n = 180, last = v.length ? v[v.length - 1] : null;
+      const pts = v.map((y, i) => ((n - v.length + i) * 300 / (n - 1)).toFixed(1) + "," + (100 - Math.max(0, Math.min(100, y))).toFixed(1));
+      tile.querySelector(".now").innerHTML = last == null ? "–" : last + "<small>%</small>";
+      tile.querySelector(".sub").textContent = v.length ? "avg " + Math.round(v.reduce((a, b) => a + b, 0) / v.length) + "% · peak " + Math.max(...v) + "%"
+          + (tile.dataset.g === "gpu" && h.vram_gb != null ? " · " + h.vram_gb + " GB" : "") : "";
+      tile.querySelector(":scope > svg").innerHTML = '<line class="grid" x1="0" x2="300" y1="50" y2="50"/><line class="grid" x1="0" x2="300" y1="100" y2="100"/>' + (pts.length > 1
+          ? '<polygon class="area" points="' + pts[0].split(",")[0] + ',100 ' + pts.join(" ") + ' 300,100"/><polyline class="line" points="' + pts.join(" ") + '"/>' : "");
+    });
+    const f = (h.fps || []).map(v => v || 0), top = Math.max(60, ...f), fp = f.map((y, i) => ((180 - f.length + i) * 300 / 179).toFixed(1) + "," + (100 - y * 100 / top).toFixed(1));
+    $("fpsNow").textContent = h.now ? h.now.fps : "–";
+    $("fpsSub").textContent = h.now ? h.now.app + " · 1% low " + h.now.low : "";
+    $("fpsNote").textContent = h.now ? "" : h.helper ? "Shows up when a Steam game is running." : "The frame-rate helper is not installed.";
+    $("fpsNote").style.display = h.now ? "none" : "";
+    const fs = $("fpsNow").parentElement.querySelector(":scope > svg"); fs.style.display = f.some(v => v) ? "" : "none";
+    fs.innerHTML = fp.length > 1 ? '<polygon class="area" points="' + fp[0].split(",")[0] + ',100 ' + fp.join(" ") + ' 300,100"/><polyline class="line" points="' + fp.join(" ") + '"/>' : "";
+  } catch (e) {}
+  graphBusy = false;
+}
+setInterval(() => { if (pos.y === 2) loadGraphs(); }, 2000);
+
+/* ---- resource hogs ---- */
+let hogTimer = null;
+function openHogs() {
+  openSheet("What's eating the PC", "hogs");
+  const load = async () => {
+    let h; try { h = await (await fetch("/api/hogs")).json(); } catch (e) { return; }
+    if (!hogTimer) return;
+    const tile = (title, tint, icon, rows) => {
+      const t = el("div", "glass tile"); t.style.setProperty("--tint", tint);
+      const head = el("div", "th"); head.innerHTML = svg(icon); head.append(el("span", null, title)); t.append(head);
+      t.append(...(rows.length ? rows.map(([name, frac, text]) => {
+        const row = el("div", "hog"), track = el("div", "track"), bar = el("i");
+        bar.style.width = Math.max(1, Math.min(100, frac * 100)) + "%"; track.append(bar);
+        row.append(el("span", null, name), track, el("span", null, text)); return row;
+      }) : [el("div", "empty", "Nothing is using it right now.")]));
+      return t;
+    };
+    const gb = mb => mb >= 1024 ? (mb / 1024).toFixed(1) + " GB" : mb + " MB";
+    $("sheetBody").replaceChildren(
+      tile("CPU", "var(--blue)", "activity", h.cpu.filter(x => x.pct >= 0.1).map(x => [x.name, x.pct / 100, x.pct.toFixed(1) + "%"])),
+      tile("Memory", "var(--purple)", "sliders", h.ram.map(x => [x.name, x.mb / h.ram_total_mb, gb(x.mb)])),
+      tile("GPU", "var(--orange)", "flame", h.gpu.filter(x => x.pct >= 1 || x.mb >= 50).map(x => [x.name, x.pct / 100, x.pct + "% · " + gb(x.mb)])));
+  };
+  hogTimer = setInterval(load, 2000); load();
+}
+
+/* ---- agenda ---- */
+function showAgenda(agenda) {
+  const now = new Date(), box = $("agenda");
+  const events = (agenda ? agenda.events : []).filter(e => e.all_day || new Date(e.end) > now);
+  const timed = events.filter(e => !e.all_day), next = timed.find(e => new Date(e.start) > now), current = timed.find(e => new Date(e.start) <= now);
+  $("agendaTitle").textContent = !agenda ? "No calendar" : events.length ? events.length + (events.length === 1 ? " thing left" : " things left") : "All clear";
+  $("agendaNote").textContent = !agenda ? "Add your calendar's private iCal address to config.json to fill this page."
+      : agenda.source === "live" ? "" : "Read from Google Calendar at " + hhmm(new Date(agenda.saved_at * 1000)) + " · not live";
+  if (!events.length) {
+    const empty = el("div"); empty.id = "agendaEmpty";
+    empty.append(el("div", "planet float"), document.createTextNode(agenda ? "Nothing else scheduled today." : "Calendar not connected."));
+    box.replaceChildren(empty);
+  } else {
+    box.replaceChildren(...events.map(e => {
+      const row = el("div", "glass event" + (e === current ? " now" : "")), time = el("time"), body = el("div");
+      if (e.all_day) time.textContent = "All day";
+      else { time.textContent = hhmm(new Date(e.start)); time.append(el("small", null, hhmm(new Date(e.end)))); }
+      const mins = Math.round((new Date(e.start) - now) / 60000);
+      const note = e === current ? "Happening now" : e === next ? "in " + span(mins) : e.location;
+      body.append(el("h4", null, e.title)); if (note) body.append(el("p", null, note));
+      row.append(time, body); return row;
+    }));
+  }
+}
+
+/* ---- polling ---- */
+async function poll() {
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 4000);
+    const s = await (await fetch("/api/state" + (document.fullscreenElement || !/Android/.test(navigator.userAgent) ? "" : "?fs=0"), { signal: ctl.signal })).json();
+    clearTimeout(timer);
+    lastOk = Date.now();
+    if (pageVersion && s.page_version !== pageVersion) return location.reload();  // page was edited
+    pageVersion = s.page_version; state = s;
+    document.body.classList.remove("offline");
+    document.title = s.title;
+    buildButtons(s.buttons);
+    setMeter("cpu", s.cpu); setMeter("ram", s.ram); if (s.gpu) setMeter("gpu", s.gpu.pct);
+    showLimits(s.claude && s.claude.rate_limits || {});
+    const age = s.claude ? s.claude.age_seconds : 0;   // say so when the numbers are old
+    $("limitsNote").textContent = !s.claude ? "" : age > 5400 ? "Claude usage read " + Math.round(age / 3600) + " h ago"
+                                : age > 900 ? "Claude usage read " + Math.round(age / 60) + " min ago" : "";
+    showContext(s.context || { kind: "desktop" }, s.dc && s.dc.call ? null : s.discord, !!(s.dc && s.dc.call));
+    showAgenda(s.agenda);
+    showDiscord(s.dc);
+    showAgents(s.agents || []);
+    showLatest(s);
+    holdScreen(true);
+  } catch (e) {
+    if (Date.now() - lastOk > 15000) {   // PC is off or asleep: let the phone sleep too
+      document.body.classList.add("offline");
+      holdScreen(false);
+    }
+  }
+  setTimeout(poll, document.body.classList.contains("offline") ? 5000 : 2000);
+}
+
+/* ---- any tap or key press while not fullscreen also enters fullscreen (browsers require input) ---- */
+function goFullscreen() {
+  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+    document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+  }
+}
+document.addEventListener("click", goFullscreen); document.addEventListener("touchend", goFullscreen);
+document.addEventListener("keydown", e => { if (e.target.tagName !== "INPUT") goFullscreen(); });   // the PC sends a key press over USB after opening the page
+
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") holdScreen(true); });
+$("sheetClose").innerHTML = svg("close");
+$("sheetClose").addEventListener("click", closeSheet);
+$("sheet").addEventListener("click", e => { if (["sheet", "sheetBody", "sheetHead", "sheetTitle"].includes(e.target.id)) closeSheet(); });
+tickClock(); setInterval(tickClock, 1000);
+poll();
+</script>
+</body>
+</html>

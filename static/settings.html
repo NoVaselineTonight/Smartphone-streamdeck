@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Deck settings</title>
+<style>
+  :root { --bg: #08090d; --tile: rgba(24,24,29,.9); --edge: rgba(255,255,255,.07); --text: #fff; --dim: rgba(235,235,245,.6);
+          --blue: #0a84ff; --red: #ff453a; --green: #30d158; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 14px; padding: 16px 28px;
+           background: rgba(8,9,13,.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--edge); }
+  h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.02em; flex: 1; }
+  #status { color: var(--dim); font-size: 13px; }
+  main { max-width: 980px; margin: 0 auto; padding: 22px 28px 60px; display: grid; gap: 18px; }
+  section { background: var(--tile); border: 1px solid var(--edge); border-top-color: rgba(255,255,255,.12); border-radius: 22px; padding: 20px 22px; }
+  h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: var(--blue); }
+  section > p { margin: 0 0 14px; color: var(--dim); font-size: 13px; }
+  .row { display: grid; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .snip { grid-template-columns: 200px 1fr 34px; }
+  .macro { grid-template-columns: 56px 150px 120px 44px 150px 1fr 70px 34px; }
+  .game { grid-template-columns: 130px 1fr 34px; }
+  .head { color: var(--dim); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; margin-bottom: 6px; }
+  input, select, textarea { width: 100%; min-width: 0; background: #111116; color: var(--text); border: 1px solid var(--edge); border-radius: 10px;
+          padding: 8px 10px; font: inherit; outline: none; }
+  input:focus, select:focus, textarea:focus { border-color: var(--blue); }
+  textarea { resize: vertical; min-height: 36px; height: 36px; }
+  input[type=color] { padding: 2px; height: 36px; }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--blue); }
+  label.chk { display: flex; gap: 6px; align-items: center; color: var(--dim); font-size: 12px; }
+  button { font: inherit; color: var(--text); background: #1c1c22; border: 1px solid var(--edge); border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+  button:hover { background: #26262e; }
+  button.primary { background: var(--blue); border-color: transparent; font-weight: 600; }
+  button.x { padding: 0; height: 34px; color: var(--red); }
+  .move { display: flex; gap: 4px; } .move button { padding: 0; width: 26px; height: 34px; }
+  .muted { color: var(--dim); font-size: 12px; }
+</style>
+</head>
+<body>
+<header><h1>Deck settings</h1><span id="status"></span><button class="primary" id="save">Save</button></header>
+<main>
+  <section>
+    <h2>Snippets</h2>
+    <p>Tap one on the phone and it is typed into whatever window is active on the PC.</p>
+    <div class="row snip head"><span>Name</span><span>Text to type</span><span></span></div>
+    <div id="snips"></div>
+    <button id="addSnip">Add snippet</button>
+  </section>
+  <section>
+    <h2>Macros</h2>
+    <p>The buttons on the phone, in this order. Keys are written like <b>ctrl+shift+esc</b> or <b>win+d</b>. "Open" takes a program, folder, file or web address.</p>
+    <div class="row macro head"><span>Order</span><span>Name</span><span>Icon</span><span>Tint</span><span>Does</span><span>Keys or target</span><span>Page 2</span><span></span></div>
+    <div id="macros"></div>
+    <button id="addMacro">Add macro</button>
+  </section>
+  <section>
+    <h2>Games</h2>
+    <p>The Steam app number is the number in the game's Steam store address.</p>
+    <div class="row game head"><span>Steam app number</span><span>Name</span><span></span></div>
+    <div id="games"></div>
+    <button id="addGame">Add game</button>
+  </section>
+  <section>
+    <h2>Calendar</h2>
+    <p>Google Calendar → Settings → your calendar → "Secret address in iCal format". Paste it here and the phone shows the rest of your day, live.</p>
+    <input id="ics" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" spellcheck="false">
+  </section>
+</main>
+<script>
+const ICONS = ["gamepad", "spark", "sliders", "volume", "mute", "capture", "monitor", "activity", "text", "voice", "flame", "bell", "chat", "users"];
+const KINDS = { keys: "Press keys", open: "Open", games: "Game launcher", mixer: "Volume mixer", snippets: "Snippets", hogs: "Resource hogs" };
+const $ = id => document.getElementById(id);
+let config = null, snippets = [], dirty = false;
+
+function el(tag, props, ...kids) { const e = Object.assign(document.createElement(tag), props || {}); e.append(...kids); return e; }
+function touch() { dirty = true; $("status").textContent = "Unsaved changes"; }
+function field(obj, key, props) {
+  const i = el("input", Object.assign({ value: obj[key] ?? "" }, props));
+  i.oninput = () => { obj[key] = i.type === "number" ? Number(i.value) : i.value; touch(); }; return i;
+}
+function removeBtn(list, item, redraw) {
+  const b = el("button", { className: "x", textContent: "✕", title: "Remove" });
+  b.onclick = () => { list.splice(list.indexOf(item), 1); touch(); redraw(); }; return b;
+}
+
+function drawSnips() {
+  $("snips").replaceChildren(...snippets.map(s => {
+    const t = el("textarea", { value: s.text || "", spellcheck: false });
+    t.oninput = () => { s.text = t.value; touch(); };
+    return el("div", { className: "row snip" }, field(s, "label", { placeholder: "Work email", maxLength: 40 }), t, removeBtn(snippets, s, drawSnips));
+  }));
+}
+function drawMacros() {
+  const list = config.buttons;
+  $("macros").replaceChildren(...list.map((b, n) => {
+    b.action = b.action || { type: "keys", keys: "" };
+    const move = el("div", { className: "move" });
+    [[-1, "↑"], [1, "↓"]].forEach(([d, text]) => {
+      const m = el("button", { textContent: text, disabled: n + d < 0 || n + d >= list.length });
+      m.onclick = () => { list.splice(n + d, 0, list.splice(n, 1)[0]); touch(); drawMacros(); }; move.append(m);
+    });
+    const icon = el("select"); ICONS.forEach(i => icon.append(el("option", { value: i, textContent: i, selected: i === b.icon })));
+    icon.onchange = () => { b.icon = icon.value; touch(); };
+    const color = el("input", { type: "color", value: /^#[0-9a-f]{6}$/i.test(b.color || "") ? b.color : "#0a84ff" });
+    color.oninput = () => { b.color = color.value; touch(); };
+    const kind = el("select"), known = b.action.type in KINDS;
+    Object.entries(KINDS).forEach(([k, text]) => kind.append(el("option", { value: k, textContent: text, selected: k === b.action.type })));
+    if (!known) kind.append(el("option", { value: b.action.type, textContent: "Custom (" + b.action.type + ")", selected: true }));
+    kind.onchange = () => { b.action = kind.value === "keys" ? { type: "keys", keys: "" } : kind.value === "open" ? { type: "open", target: "" } : { type: kind.value }; touch(); drawMacros(); };
+    const value = b.action.type === "keys" ? field(b.action, "keys", { placeholder: "ctrl+shift+esc", spellcheck: false })
+                : b.action.type === "open" ? field(b.action, "target", { placeholder: "C:\\path\\app.exe or https://…", spellcheck: false })
+                : el("span", { className: "muted", textContent: known ? "Opens a panel on the phone" : "Edit in config.json" });
+    const pin = el("input", { type: "checkbox", checked: !!b.pinned });
+    pin.onchange = () => { b.pinned = pin.checked; touch(); };
+    return el("div", { className: "row macro" }, move, field(b, "label", { maxLength: 24 }), icon, color, kind, value,
+              el("label", { className: "chk" }, pin), removeBtn(list, b, drawMacros));
+  }));
+}
+function drawGames() {
+  $("games").replaceChildren(...config.games.map(g => el("div", { className: "row game" },
+    field(g, "appid", { type: "number", min: 1 }), field(g, "name"), removeBtn(config.games, g, drawGames))));
+}
+
+$("addSnip").onclick = () => { snippets.push({ label: "", text: "" }); touch(); drawSnips(); };
+$("addMacro").onclick = () => { config.buttons.push({ id: "m" + Date.now().toString(36), label: "New macro", icon: "spark", color: "#0a84ff", action: { type: "keys", keys: "" } }); touch(); drawMacros(); };
+$("addGame").onclick = () => { config.games.push({ appid: 0, name: "" }); touch(); drawGames(); };
+$("ics").oninput = () => { config.calendar_ics_url = $("ics").value.trim(); touch(); };
+
+$("save").onclick = async () => {
+  config.games = config.games.filter(g => g.appid > 0 && g.name.trim());
+  try {
+    const r = await fetch("/api/admin", { method: "POST", headers: { "Content-Type": "application/json", "X-Deck": "1" }, body: JSON.stringify({ config, snippets }) });
+    if (!r.ok) throw new Error((await r.json()).error || r.status);
+    dirty = false; await load(); $("status").textContent = "Saved. The phone updates in a few seconds.";
+  } catch (e) { $("status").textContent = "Could not save: " + e.message; }
+};
+async function load() {
+  const d = await (await fetch("/api/admin")).json();
+  config = d.config; snippets = d.snippets; config.games = config.games || []; config.buttons = config.buttons || [];
+  $("ics").value = config.calendar_ics_url || ""; drawSnips(); drawMacros(); drawGames(); $("status").textContent = "";
+}
+addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+load().catch(() => { $("status").textContent = "The deck server is not running."; });
+</script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+{
+  "title": "Deck",
+  "port": 8765,
+  "adb_path": "",
+  "calendar_ics_url": "",
+  "games": [
+    {
+      "appid": 730,
+      "name": "Counter-Strike 2"
+    },
+    {
+      "appid": 578080,
+      "name": "PUBG: Battlegrounds"
+    },
+    {
+      "appid": 359550,
+      "name": "Rainbow Six Siege"
+    },
+    {
+      "appid": 2688950,
+      "name": "Planet Coaster 2"
+    }
+  ],
+  "buttons": [
+    {
+      "id": "games",
+      "label": "Games",
+      "icon": "gamepad",
+      "color": "#8b7cff",
+      "pinned": true,
+      "action": {
+        "type": "games"
+      }
+    },
+    {
+      "id": "mixer",
+      "label": "Mixer",
+      "icon": "sliders",
+      "color": "#3fc8b0",
+      "action": {
+        "type": "mixer"
+      },
+      "pinned": true
+    },
+    {
+      "id": "snippets",
+      "label": "Snippets",
+      "icon": "text",
+      "color": "#5b9dff",
+      "pinned": true,
+      "action": {
+        "type": "snippets"
+      }
+    },
+    {
+      "id": "mute",
+      "label": "Mute all",
+      "icon": "mute",
+      "color": "#ff6b81",
+      "action": {
+        "type": "keys",
+        "keys": "volume_mute"
+      },
+      "pinned": true
+    },
+    {
+      "id": "screenshot",
+      "label": "Screenshot",
+      "icon": "capture",
+      "color": "#f0b445",
+      "action": {
+        "type": "keys",
+        "keys": "win+shift+s"
+      }
+    },
+    {
+      "id": "desktop",
+      "label": "Desktop",
+      "icon": "monitor",
+      "color": "#5b9dff",
+      "action": {
+        "type": "keys",
+        "keys": "win+d"
+      }
+    },
+    {
+      "id": "taskmgr",
+      "label": "Task Manager",
+      "icon": "activity",
+      "color": "#9aa4b8",
+      "action": {
+        "type": "keys",
+        "keys": "ctrl+shift+esc"
+      }
+    },
+    {
+      "id": "hogs",
+      "label": "Hogs",
+      "icon": "flame",
+      "color": "#ff9f0a",
+      "action": {
+        "type": "hogs"
+      }
+    }
+  ]
+}
