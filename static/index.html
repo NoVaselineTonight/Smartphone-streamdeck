@@ -502,6 +502,18 @@ function setMeter(id, pct) {
     bar.style.background = bar.style.color = tone(pct);
   });
 }
+const WARN_AT = 80, LIMIT_NAMES = { five_hour: "5-hour", seven_day: "Weekly", fable: "Fable weekly" }, limitWas = {};
+function countdown(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  const two = n => String(n).padStart(2, "0");
+  return d ? d + "d " + two(h) + "h " + two(m) + "m" : two(h) + ":" + two(m) + ":" + two(s % 60);
+}
+function tickResets() {           // the Fable window counts down live, second by second
+  document.querySelectorAll('[data-limit="fable"]').forEach(ring => {
+    const at = +ring.dataset.at, reset = ring.querySelector(".reset");
+    if (at && reset) reset.textContent = at > Date.now() ? countdown(at - Date.now()) : "window has reset";
+  });
+}
 function showLimits(limits) {
   const fableKey = Object.keys(limits).find(k => /fable/i.test(k));   // the per-model weekly window
   document.querySelectorAll("[data-limit]").forEach(ring => {
@@ -517,7 +529,13 @@ function showLimits(limits) {
     fg.style.strokeDashoffset = 100 - Math.min(100, pct);
     fg.style.stroke = fg.style.color = tone(pct);
     if (reset) reset.textContent = over ? "window has reset" : isFinite(mins) ? "resets in " + span(mins) : "";
+    ring.dataset.at = isFinite(at) ? at : "";
+    const key = ring.dataset.limit;
+    if (limitWas[key] != null && limitWas[key] < WARN_AT && pct >= WARN_AT)
+      popNote({ app: "Claude", title: LIMIT_NAMES[key] + " limit at " + pct + "%", body: isFinite(mins) ? "Resets in " + span(mins) : "" });
+    limitWas[key] = pct;
   });
+  tickResets();
 }
 function tickClock() {
   const now = new Date();
@@ -790,11 +808,24 @@ function drawDiscord(dc) {
       : [el("div", "empty", "No Discord notifications yet.")]));
 }
 const STATUS_TEXT = { working: "Working", idle: "Idle", input: "Needs you", waiting: "Needs you", blocked: "Needs you" };
+let agentWas = null;
 function showAgents(list) {
+  const now = {};
+  list.forEach(a => {
+    now[a.id] = a.status;
+    const was = agentWas && agentWas[a.id];
+    if (!was || was === a.status) return;
+    if (STATUS_TEXT[a.status] === "Needs you") popNote({ app: "Claude", title: a.name, body: "Needs you" });
+    else if (was === "working" && a.status === "idle") popNote({ app: "Claude", title: a.name, body: "Finished" });
+  });
+  agentWas = now;
   const busy = list.filter(a => a.status === "working").length;
   $("agentCount").textContent = list.length ? busy + " working · " + list.length + " open" : "";
-  $("agentList").replaceChildren(...(list.length ? list.map(a => rowItem(el("span", "dot " + a.status), a.name,
-      (STATUS_TEXT[a.status] || a.status) + (a.folder ? " · " + a.folder : ""), a.since)) : [el("div", "empty", "No Claude sessions are open.")]));
+  $("agentList").replaceChildren(...(list.length ? list.map(a => {
+    const row = rowItem(el("span", "dot " + a.status), a.name, (STATUS_TEXT[a.status] || a.status) + (a.folder ? " · " + a.folder : ""), a.since);
+    row.addEventListener("click", async () => flash(row, !!((await post("/api/focus", { id: a.id })) || {}).ok));   // bring its window forward on the PC
+    return row;
+  }) : [el("div", "empty", "No Claude sessions are open.")]));
 }
 function feed(s) {              // PC and Discord notifications as one list, newest first
   const dc = s.dc && s.dc.status === "connected";
@@ -954,7 +985,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 $("sheetClose").innerHTML = svg("close");
 $("sheetClose").addEventListener("click", closeSheet);
 $("sheet").addEventListener("click", e => { if (["sheet", "sheetBody", "sheetHead", "sheetTitle"].includes(e.target.id)) closeSheet(); });
-tickClock(); setInterval(tickClock, 1000);
+tickClock(); setInterval(() => { tickClock(); tickResets(); }, 1000);
 poll();
 </script>
 </body>

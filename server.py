@@ -553,6 +553,53 @@ def hogs():
 
 # ---------------------------------------------------------------- Claude sessions
 
+_agent_pids = {}  # session id -> (process id, where it runs), for bringing its window forward
+
+
+def _windows_of(pids):
+    """Visible, titled top-level windows that belong to any of these processes."""
+    found = []
+
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value in pids and user32.IsWindowVisible(hwnd) and user32.GetWindowTextLengthW(hwnd):
+            found.append(hwnd)
+        return True
+
+    user32.EnumWindows(each, 0)
+    return found
+
+
+def focus_agent(session_id):
+    """Bring the window a Claude session lives in to the front. True if a window was found."""
+    pid, entry = _agent_pids.get(session_id, (0, ""))
+    if not pid or not psutil:
+        return False
+    pids = set()
+    if "desktop" in entry:  # the desktop app: every session shares the app's one window
+        pids = {p.pid for p in psutil.process_iter(["name"]) if (p.info["name"] or "").lower() == "claude.exe"}
+    try:  # a terminal session: the window belongs to the terminal that started it
+        proc = psutil.Process(pid)
+        pids |= {proc.pid} | {a.pid for a in proc.parents()}
+    except psutil.Error:
+        pass
+    if "desktop" not in entry:  # Windows Terminal owns the window without being a parent
+        pids |= {p.pid for p in psutil.process_iter(["name"]) if (p.info["name"] or "").lower() == "windowsterminal.exe"}
+    windows = _windows_of(pids)
+    if not windows:
+        return False
+    hwnd = windows[0]
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+    # Windows only lets a background program raise a window right after a key press
+    user32.keybd_event(0x12, 0, 0, 0)
+    user32.keybd_event(0x12, 0, 2, 0)
+    user32.SetForegroundWindow(hwnd)
+    return True
+
+
 def agents():
     """Running Claude Code sessions, read from the files Claude Code keeps about itself."""
     out = []
@@ -563,6 +610,7 @@ def agents():
                 continue
             folder = Path(d.get("cwd", "")).name
             status = {"busy": "working"}.get(d.get("status") or "idle", d.get("status") or "idle")
+            _agent_pids[d.get("sessionId")] = (int(d.get("pid", 0)), d.get("entrypoint") or "")
             out.append({"id": d.get("sessionId"), "name": d.get("name") or folder or "Session",
                         "folder": "" if folder.startswith("scratch-") else folder, "status": status,
                         "since": (d.get("statusUpdatedAt") or d.get("updatedAt") or 0) / 1000})
@@ -1086,11 +1134,36 @@ def adb_devices(adb_path):
     return {line.split("\t")[0] for line in out.splitlines()[1:] if line.endswith("\tdevice")}
 
 
+_phone_battery = {}  # serial -> last battery level written to the log
+
+
+def keep_charge_cap(adb_path, serial):
+    """Hold the phone's own charging limit at config's phone_charge_limit.
+
+    The phone lives on the cable, and sitting at 100 % wears the battery out. This uses
+    OnePlus/Oppo's "charging limit" switch; the phone's menu can move it, so it is checked
+    again every few minutes. Other phones just ignore these settings.
+    """
+    cap = load_config().get("phone_charge_limit")
+    if not isinstance(cap, int) or not 40 <= cap <= 100:
+        return
+    level_key, switch_key = "regular_charge_protection_open_power_level", "regular_charge_protection_switch_state"
+    out = adb(adb_path, serial, "shell", f"settings get system {level_key}; settings get system {switch_key}; "
+              "cmd battery get level").stdout.split()
+    if out[:2] != [str(cap), "1"]:
+        adb(adb_path, serial, "shell", f"settings put system {level_key} {cap}; settings put system {switch_key} 1")
+        log(f"phone {serial}: charging limit set to {cap}% (was {' / '.join(out[:2]) or 'unknown'})")
+    if len(out) == 3 and out[2].isdigit() and abs(int(out[2]) - _phone_battery.get(serial, -99)) >= 5:
+        _phone_battery[serial] = int(out[2])
+        log(f"phone {serial}: battery {out[2]}%")
+
+
 def greet_phone(adb_path, serial, port, open_page):
     """Tunnel the port over USB, wake the screen and (first time) open the deck page."""
     adb(adb_path, serial, "reverse", f"tcp:{port}", f"tcp:{port}")
     adb(adb_path, serial, "shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb(adb_path, serial, "shell", "wm", "dismiss-keyguard")
+    keep_charge_cap(adb_path, serial)
     if open_page:
         adb(adb_path, serial, "shell", "am", "start", "-a", "android.intent.action.VIEW",
             "-d", f"http://localhost:{port}/",
@@ -1242,7 +1315,7 @@ def history_loop():
 
 def phone_loop(port):
     """Every few seconds: set up any newly attached phone; re-wake after PC sleep."""
-    known, warned, last_tick = set(), False, time.time()
+    known, warned, last_tick, cap_checked = set(), False, time.time(), time.time()
     while True:
         try:
             adb_path = find_adb(load_config())
@@ -1258,6 +1331,10 @@ def phone_loop(port):
                         greet_phone(adb_path, serial, port, open_page=True)
                     elif resumed:
                         greet_phone(adb_path, serial, port, open_page=False)
+                    elif time.time() - cap_checked > 300:
+                        keep_charge_cap(adb_path, serial)
+                if time.time() - cap_checked > 300:
+                    cap_checked = time.time()
                 known = devices
         except Exception as e:  # never let the watcher die
             log(f"phone watcher: {e}")
@@ -1379,7 +1456,7 @@ class Handler(BaseHTTPRequestHandler):
         # preflight, which this server never answers - so only our own page can press.
         if not self._host_ok() or self.headers.get("X-Deck") != "1":
             return self._send(403, {"error": "forbidden"})
-        if self.path not in ("/api/press", "/api/mixer", "/api/launch", "/api/snippet", "/api/admin"):
+        if self.path not in ("/api/press", "/api/mixer", "/api/launch", "/api/snippet", "/api/admin", "/api/focus"):
             return self._send(404, {"error": "not found"})
         try:
             length = min(int(self.headers.get("Content-Length", 0)), 262144)
@@ -1399,6 +1476,8 @@ class Handler(BaseHTTPRequestHandler):
                 save_snippets([{"id": str(i.get("id") or uuid.uuid4().hex[:8]), "label": str(i.get("label", ""))[:40],
                                 "text": str(i.get("text", ""))[:2000]} for i in snippets if str(i.get("text", "")).strip()])
             return self._send(200, {"ok": True})
+        if self.path == "/api/focus":  # bring a Claude session's window forward
+            return self._send(200, {"ok": focus_agent(body.get("id"))})
         if self.path == "/api/launch":  # only games listed in config.json can be started
             appid = body.get("appid")
             if not any(g["appid"] == appid for g in load_config().get("games", [])):

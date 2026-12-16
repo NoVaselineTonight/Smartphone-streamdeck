@@ -102,5 +102,6 @@
         "type": "hogs"
       }
     }
-  ]
+  ],
+  "phone_charge_limit": 60
 }
