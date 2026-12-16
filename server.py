@@ -969,19 +969,54 @@ USAGE_EVERY = 300  # seconds between checks; this is a courtesy to Anthropic's s
 _live_usage = None
 
 
+def _claude_login():
+    return json.loads(CREDENTIALS_FILE.read_text(encoding="utf-8")).get("claudeAiOauth") or {}
+
+
+def _login_expired(oauth):
+    # a minute of slack so a token is not used in its last seconds
+    return bool(oauth.get("expiresAt")) and oauth["expiresAt"] / 1000 < time.time() + 60
+
+
+def find_claude_cli():
+    found = shutil.which("claude")
+    if found:
+        return found
+    packages = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages"
+    for exe in packages.glob("Anthropic.ClaudeCode*/claude.exe"):
+        return str(exe)
+    return None
+
+
+def renew_claude_login():
+    """Have Claude Code renew its own login: 'claude auth status' does that as a side effect.
+
+    Nothing is sent anywhere by the deck and the output (account details) is thrown away.
+    """
+    cli = find_claude_cli()
+    if not cli:
+        raise RuntimeError("Claude login has expired and the claude command was not found")
+    subprocess.run([cli, "auth", "status"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, timeout=60, creationflags=0x08000000)  # no console window
+
+
 def fetch_claude_usage():
     """Ask Anthropic for the plan limits, the way Claude Code's own /usage screen does.
 
     Reads the login token Claude Code keeps in ~/.claude/.credentials.json. The token is
-    only ever sent to api.anthropic.com, is never logged or stored, and is never
-    refreshed here (Claude itself does that) - if it has expired we just wait.
+    only ever sent to api.anthropic.com and is never logged or stored. It lasts a few
+    hours; when it has run out we ask Claude Code to renew it (see renew_claude_login).
     """
-    oauth = json.loads(CREDENTIALS_FILE.read_text(encoding="utf-8")).get("claudeAiOauth") or {}
-    token = oauth.get("accessToken")
-    if not token:
+    oauth = _claude_login()
+    if not oauth.get("accessToken"):
         raise RuntimeError("no Claude login token found")
-    if oauth.get("expiresAt") and oauth["expiresAt"] / 1000 < time.time():
-        raise RuntimeError("Claude login token has expired; waiting for Claude to renew it")
+    if _login_expired(oauth):
+        renew_claude_login()
+        oauth = _claude_login()
+        if _login_expired(oauth):
+            raise RuntimeError("Claude login has expired and could not be renewed; "
+                               "run 'claude' in a terminal and log in again")
+    token = oauth["accessToken"]
     req = urllib.request.Request(USAGE_URL, headers={
         "Authorization": f"Bearer {token}",
         "anthropic-beta": "oauth-2025-04-20",
